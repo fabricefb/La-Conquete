@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   supabase,
   db,
@@ -7,8 +7,10 @@ import {
   buildSettingsMap,
   isSupabaseConfigured,
 } from '../lib/supabase';
-import { loadSectionColors, type SectionColorMap } from '../lib/hooks/useSectionColors';
-import { useReveal } from '../lib/hooks';
+import { parseVerseConfig, VERSE_DAY_SETTING_KEY, ensureVerseFont } from '../lib/verseDay';
+import { VerseQuote } from '../components/VerseDayCard';
+import { type SectionColorMap } from '../lib/hooks/useSectionColors';
+import { useReveal, useScrollProgress } from '../lib/hooks';
 import { imageSrcSet } from '../lib/images';
 import { preparePortrait, type PreparedPortrait } from '../lib/portrait';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
@@ -21,8 +23,11 @@ import { RecentTeachings } from '../components/home/RecentTeachings';
 import { NextSteps } from '../components/home/NextSteps';
 import { FirstVisit } from '../components/home/FirstVisit';
 import { PrayerTestimony } from '../components/home/PrayerTestimony';
+import { FaqReassurance, type FaqItem } from '../components/home/FaqReassurance';
 import { QuickActions } from '../components/home/QuickActions';
 import { ServiceCountdown } from '../components/home/ServiceCountdown';
+import { HeroSlider } from '../components/HeroSlider';
+import { buildHeroSlides, homeHeroDefaults, withMarathonExample } from '../lib/heroSlides';
 import { SPECIAL_SERVICE_TYPES, buildUpcomingSpecial, type UpcomingSpecial } from '../lib/services';
 import { LiveStreamModal } from '../components/LiveStreamModal';
 import { ArticleReader } from '../components/ArticleReader';
@@ -43,7 +48,6 @@ import {
   Users,
   Calendar,
   Eye,
-  ChevronDown,
   Newspaper,
   Clock,
   ArrowUpRight,
@@ -98,7 +102,6 @@ const FALLBACK_PASTORS: BureauPastor[] = [
 
 /* Fallbacks only — each is overridable from the admin. These are the church's
    own photographs, shipped from /public so nothing depends on a third-party CDN. */
-const DEFAULT_HERO_IMG = '/church-photo-3.webp';
 const DEFAULT_ABOUT_IMG = '/church-photo-1.webp';
 const DEFAULT_SERMON_IMG = '/predication-1.webp';
 const DEFAULT_EVENT_IMG = '/priere.webp';
@@ -204,22 +207,7 @@ interface HomePageProps {
 
 export function HomePage({ onNavigate, openAuth }: HomePageProps) {
   const { colorMode, toggleColorMode } = useDynamicTheme();
-  const bgRef = useRef<HTMLDivElement>(null);
-
-  // Parallax: translate the background layer on scroll
-  useEffect(() => {
-    const el = bgRef.current;
-    if (!el) return;
-    let raf = 0;
-    const fn = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        el.style.transform = `translateY(${window.pageYOffset * 0.25}px) scale(1.15)`;
-      });
-    };
-    window.addEventListener('scroll', fn, { passive: true });
-    return () => { window.removeEventListener('scroll', fn); cancelAnimationFrame(raf); };
-  }, []);
+  const pastorRef = useScrollProgress<HTMLDivElement>('--pastor-p');
 
   /* ── Data state ──────────────────────────────────────────────── */
   const [contentMap, setContentMap] = useState<Record<string, string>>({});
@@ -419,6 +407,12 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
     return s;
   };
 
+  /* Verset du jour : réglage du secrétariat / du pasteur / de l'admin. */
+  const verseConfig = useMemo(
+    () => parseVerseConfig(settingsMap[VERSE_DAY_SETTING_KEY]),
+    [settingsMap],
+  );
+
   // Pastors section config
   const pastorsLabel = getContent(cm, 'pastors', 'label', 'Bureau pastoral');
   const pastorsTitle = getContent(cm, 'pastors', 'title', "Une équipe au service de l'Église");
@@ -436,35 +430,15 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
   const topbarTextColor = sectionColors['topbar']?.text || '';
   const topbarBgColor = sectionColors['topbar']?.bg || '';
 
-  // Hero — support multiple images for slideshow
-  const heroImg = getContent(cm, 'hero', 'bg_image', DEFAULT_HERO_IMG);
-  const heroImagesStr = getContent(cm, 'hero', 'bg_images', '');
-  const heroSlides = heroImagesStr
-    ? heroImagesStr.split(',').map((u: string) => u.trim()).filter(Boolean)
-    : [];
-  /* Une seule diapositive enregistrée reste une diapositive : sans ça, le site
-     retombait sur la photo de fond et l'image ajoutée au back-office n'apparaissait jamais. */
-  const heroImages = heroSlides.length > 0 ? heroSlides : [heroImg];
-  const [heroIndex, setHeroIndex] = useState(0);
-  const heroIndexSafe = heroImages.length > 0 ? heroIndex % heroImages.length : 0;
-
-  // Slideshow: zoom lent puis fondu vers l'image suivante
-  useEffect(() => {
-    if (heroImages.length <= 1) return;
-    const timer = setInterval(() => {
-      setHeroIndex(prev => (prev + 1) % heroImages.length);
-    }, 10000);
-    return () => clearInterval(timer);
-  }, [heroImages.length]);
-  // Hero texts
-  const heroTitle1 = getContent(cm, 'hero', 'title_line1', 'La Conquête');
-  const heroTitle2 = getContent(cm, 'hero', 'title_line2', 'des Âmes');
-  const heroSubtitle = getContent(cm, 'hero', 'subtitle', 'Église Évangélique La Conquête — Lubumbashi, RDC');
-  const heroBibleVerse = getContent(cm, 'hero', 'bible_verse', 'Psaumes 2:8 — "Demande-moi, et je te donnerai les nations pour héritage"');
-  const heroCtaPrimary = getContent(cm, 'hero', 'cta_primary', 'Rejoindre le culte');
-  const heroCtaPrimaryLink = getContent(cm, 'hero', 'cta_primary_link', 'activities');
-  const heroCtaSecondary = getContent(cm, 'hero', 'cta_secondary', 'Notre vision');
-  const heroCtaSecondaryLink = getContent(cm, 'hero', 'cta_secondary_link', 'about');
+  /* ── Héro — diaporama piloté au back-office ──────────────────────
+     Chaque diapositive a sa photo ou sa vidéo, ses textes et ses deux
+     boutons. Tant qu'une diapositive n'est pas personnalisée, elle reprend
+     les réglages généraux (titre, paragraphe de positionnement, verset). */
+  const heroDefaults = useMemo(() => homeHeroDefaults(cm), [cm]);
+  const heroSlides = useMemo(
+    () => withMarathonExample(buildHeroSlides(cm, heroDefaults, 'hero'), cm, 'hero'),
+    [cm, heroDefaults],
+  );
 
   // Agenda — textes et affiche de l'événement à la une (modifiables au back-office)
   const agenda: AgendaSettings = {
@@ -502,6 +476,13 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
     6: getContent(cm, 'services', 'service_6_image', '/church-photo-2.webp'),
   };
 
+  const serviceCtas: Record<number, string> = {
+    0: getContent(cm, 'services', 'service_0_cta', 'Nos programmes'),
+    3: getContent(cm, 'services', 'service_3_cta', 'Nos programmes'),
+    5: getContent(cm, 'services', 'service_5_cta', 'Nos programmes'),
+    6: getContent(cm, 'services', 'service_6_cta', 'Nos programmes'),
+  };
+
   // Pillars
   const pillarsLabel = getContent(cm, 'pillars', 'heading_label', 'Nos Fondements');
   const pillarsTitle = getContent(cm, 'pillars', 'heading_title', 'Trois piliers qui nous guident');
@@ -510,21 +491,21 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
     cm,
     'pillars',
     'pillar_1_desc',
-    'Une foi ancrée dans la Parole de Dieu qui nous donne la force de tenir ferme dans les épreuves et de marcher avec confiance vers notre destinée.',
+    "La Parole de Dieu comme seule boussole. Nous l'enseignons sans la simplifier ni la contourner, pour que chaque décision de vie tienne debout dans l'épreuve.",
   );
   const pillar2Title = getContent(cm, 'pillars', 'pillar_2_title', 'Communauté');
   const pillar2Desc = getContent(
     cm,
     'pillars',
     'pillar_2_desc',
-    "Une famille soudée par l'amour du Christ, où chacun trouve sa place, son soutien et sa mission au service du corps.",
+    "Personne ne marche seul. Le bureau pastoral et les départements forment un cadre où chacun est connu, écouté et accompagné, bien au-delà du dimanche.",
   );
   const pillar3Title = getContent(cm, 'pillars', 'pillar_3_title', 'Mission');
   const pillar3Desc = getContent(
     cm,
     'pillars',
     'pillar_3_desc',
-    "Un appel à aller au-delà des murs, à porter l'Évangile aux nations et à faire des disciples pour la gloire de Dieu.",
+    "Une église tournée vers l'extérieur. Évangélisation, médias et protocole servent une même intention : que l'Évangile atteigne Lubumbashi et au-delà.",
   );
 
   // About
@@ -551,45 +532,29 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
   // Pastor Word (Mot du pasteur)
   const pastorWordLabel = getContent(cm, 'pastor_word', 'label', 'Mot du pasteur');
   const pastorWordTitle = getContent(cm, 'pastor_word', 'title', 'Conseils pastoraux');
-  const pastorWordText1 = getContent(cm, 'pastor_word', 'text_1', 'Cher membre de la famille La Conquête, Dieu a un plan extraordinaire pour votre vie. Ne laissez pas les circonstances définir votre destinée, mais laissez la Parole de Dieu établir vos pas.');
-  const pastorWordText2 = getContent(cm, 'pastor_word', 'text_2', 'Nous sommes dans une saison où Dieu appelle son Église à se lever, à prendre position et à manifester sa gloire dans chaque domaine de la société.');
+  const pastorWordText1 = getContent(cm, 'pastor_word', 'text_1', "Vous n'êtes pas ici par hasard. Que vous marchiez avec Dieu depuis des années ou que vous poussiez la porte d'une église pour la première fois, il y a une place pour vous à La Conquête. Nous ne promettons pas une vie sans épreuves. Nous promettons une Parole qui tient, et des frères et sœurs qui restent.");
+  const pastorWordText2 = getContent(cm, 'pastor_word', 'text_2', "Depuis 2004, cette communauté grandit à Lubumbashi avec une conviction simple : on ne vient pas seulement assister au culte, on apprend à suivre le Christ au quotidien, dans la famille, le travail, le service et la mission. Le bureau pastoral est là pour vous accompagner, étape par étape.");
   const pastorWordQuote = getContent(cm, 'pastor_word', 'bible_text', 'Car je connais les projets que j\'ai formés sur vous, dit l\'Éternel, projets de paix et non de malheur, afin de vous donner un avenir et de l\'espérance.');
   const pastorWordQuoteRef = getContent(cm, 'pastor_word', 'bible_ref', 'Jérémie 29:11');
   const pastorName = getContent(cm, 'pastor_word', 'name', CHURCH.pastor.name);
   const pastorRole = getContent(cm, 'pastor_word', 'role', CHURCH.pastor.title);
   const pastorChurchLine = getContent(cm, 'pastor_word', 'church_line', 'Église Évangélique La Conquête');
   const pastorVisionLabel = getContent(cm, 'pastor_word', 'vision_label', 'Notre vision');
-  const rawTextAlign = getContent(cm, 'pastor_word', 'text_align', 'center').trim().toLowerCase();
+  const pastorNameFont = getContent(cm, 'pastor_word', 'name_font', 'Great Vibes');
+  const pastorNameFontStack = `"${pastorNameFont}", "Great Vibes", "Segoe Script", "Brush Script MT", cursive`;
+  const rawTextAlign = getContent(cm, 'pastor_word', 'text_align', 'left').trim().toLowerCase();
   const pastorTextAlign: 'left' | 'center' | 'right' =
-    rawTextAlign === 'center' || rawTextAlign === 'right' ? rawTextAlign : rawTextAlign === 'left' ? 'left' : 'center';
-  const pastorTextRaise = Math.min(
-    180,
-    Math.max(0, Number.parseFloat(getContent(cm, 'pastor_word', 'text_raise', '0')) || 0),
-  );
-  const pastorMove = (prefix: string) => {
-    const axis = (suffix: string, fallback: number) => {
-      const raw = Number.parseFloat(getContent(cm, 'pastor_word', `${prefix}_${suffix}`, String(fallback)));
-      return Number.isFinite(raw) ? raw : fallback;
-    };
-    const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-    return {
-      x: clamp(axis('x', 0), -260, 260),
-      y: clamp(axis('y', 0), -200, 200),
-      scale: clamp(axis('scale', 1), 0.5, 2),
-    };
-  };
-  const moved = (position: { x: number; y: number; scale: number }) => ({
-    transform: `translate(${position.x}px, ${position.y}px) scale(${position.scale})`,
-  });
-  const posLabel = pastorMove('pos_label');
-  const posTitle = pastorMove('pos_title');
-  const posText1 = pastorMove('pos_text1');
-  const posText2 = pastorMove('pos_text2');
-  const posQuote = pastorMove('pos_quote');
-  const posRef = pastorMove('pos_ref');
-  const posName = pastorMove('pos_name');
-  const posRole = pastorMove('pos_role');
-  const posFooter = pastorMove('pos_footer');
+    rawTextAlign === 'center' || rawTextAlign === 'right' ? rawTextAlign : 'left';
+  const pastorGhostWord = getContent(cm, 'pastor_word', 'ghost_word', 'Pasteur').trim();
+  const pastorBgImage = getContent(cm, 'pastor_word', 'bg_image', '').trim();
+  const pastorPatternImage = getContent(cm, 'pastor_word', 'pattern_image', '').trim();
+  const pastorPoints = [1, 2, 3, 4]
+    .map((n) => getContent(cm, 'pastor_word', `point_${n}`, '').trim())
+    .filter(Boolean);
+  const pastorAlignFlex =
+    pastorTextAlign === 'center' ? 'justify-center' : pastorTextAlign === 'right' ? 'justify-end' : 'justify-start';
+  const pastorBlockAlign = pastorTextAlign === 'center' ? 'mx-auto' : pastorTextAlign === 'right' ? 'ml-auto' : '';
+  const pastorQuoteAlign = pastorTextAlign;
   const pastorPortrait = getContent(cm, 'pastor_word', 'portrait_image', '/pasteur-romain-kazadi.webp');
   const pastorSignature = getContent(cm, 'pastor_word', 'signature_image', '');
   const portraitScale = parseFloat(getContent(cm, 'pastor_word', 'portrait_scale', '1.25')) || 1.25;
@@ -623,6 +588,9 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
   const pastorPortraitSrc = preparedPortrait?.src ?? pastorPortrait;
   const pastorPortraitMode = preparedPortrait?.mode ?? 'photo';
   const portraitUsesCutout = portraitReady && pastorPortraitMode === 'cutout';
+  useEffect(() => {
+    void ensureVerseFont(pastorNameFont);
+  }, [pastorNameFont]);
   const signaturePosX = getContent(cm, 'pastor_word', 'signature_pos_x', 'center'); // left | center | right
   const signatureScale = parseFloat(getContent(cm, 'pastor_word', 'signature_scale', '1')) || 1;
 
@@ -634,19 +602,59 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
   const newsTitle = getContent(cm, 'news', 'title', "La vie de l'église");
   const newsSubtitle = getContent(cm, 'news', 'subtitle', 'Enseignements, annonces et nouvelles de nos extensions — ce qui fait vivre la communauté.');
 
+  // FAQ + réassurance
+  const faqLabel = getContent(cm, 'faq', 'label', 'Avant de venir');
+  const faqTitle = getContent(cm, 'faq', 'title', 'Questions fréquentes');
+  const faqIntro = getContent(
+    cm,
+    'faq',
+    'intro',
+    "Les réponses aux questions qu'on nous pose le plus souvent, sans détour.",
+  );
+  const faqDefaults: FaqItem[] = [
+    {
+      q: "Faut-il être membre pour venir au culte ?",
+      a: "Non. Le culte du dimanche est ouvert à tous, croyant ou simplement curieux. Vous pouvez venir seul ou en famille, et personne ne vous demandera de prendre la parole.",
+    },
+    {
+      q: 'Comment se déroule un culte ?',
+      a: "Le culte principal a lieu le dimanche de 8h00 à 10h30 : louange, prière et enseignement biblique. En semaine, l'église se retrouve le mercredi de 16h30 à 18h30, le vendredi de 16h00 à 18h30 et le samedi de 14h30 à 17h00 pour Génération Espoir.",
+    },
+    {
+      q: "Où se trouve l'église ?",
+      a: `Au ${CHURCH.address.street}, ${CHURCH.address.landmark}, à ${CHURCH.address.city}. L'itinéraire Google Maps est disponible sur la page Contact, et le numéro officiel est le ${CHURCH.phone.display}.`,
+    },
+    {
+      q: 'Comment demander une prière ou servir dans un département ?',
+      a: "Le formulaire de requête de prière est en ligne : votre demande est transmise à l'équipe pastorale. Pour servir, créez votre compte puis choisissez votre département depuis votre tableau de bord. Média & Communication, Évangélisation et Protocole sont ouverts ; les autres le seront au fur et à mesure.",
+    },
+    {
+      q: "Comment soutenir l'église ?",
+      a: "Les dîmes et offrandes passent uniquement par les comptes officiels publiés sur le site : Mobile Money et comptes Equity BCDC. Aucun autre numéro ne doit être utilisé.",
+    },
+  ];
+  const faqItems = faqDefaults
+    .map((item, i) => ({
+      q: getContent(cm, 'faq', `q${i + 1}`, item.q).trim(),
+      a: getContent(cm, 'faq', `a${i + 1}`, item.a).trim(),
+    }))
+    .filter((item) => item.q && item.a);
+  const reassuranceLabel = getContent(cm, 'faq', 'reassurance_label', 'Nos engagements');
+  const reassurancePointDefaults = [
+    'Église établie depuis 2004 à Lubumbashi.',
+    'Bureau pastoral identifié et joignable.',
+    'Coordonnées officielles uniques : adresse, téléphone, e-mail.',
+    'Programme hebdomadaire publié et tenu à jour.',
+    'Demandes de prière transmises à l’équipe pastorale.',
+    'Comptes de dîmes et offrandes officiels affichés.',
+  ];
+  const reassurancePoints = reassurancePointDefaults
+    .map((point, i) => getContent(cm, 'faq', `point_${i + 1}`, point).trim())
+    .filter(Boolean);
+
   // CTA map section
   const ctaTitle = getContent(cm, 'cta_map', 'title', 'Rejoignez notre famille');
-  const ctaText = getContent(cm, 'cta_map', 'text', 'Vous êtes appelé à faire partie de cette aventure extraordinaire. Venez rencontrer une communauté qui prie, qui aime et qui sert ensemble.');
-
-  // Quote
-  const quoteText = getContent(
-    cm,
-    'quote',
-    'text',
-    "Car nous sommes son ouvrage, ayant été créés en Jésus-Christ pour de bonnes œuvres, que Dieu a préparées d'avance, afin que nous les pratiquions.",
-  );
-  const quoteRef = getContent(cm, 'quote', 'reference', 'Éphésiens 2:10');
-  const quoteLabel = getContent(cm, 'quote', 'heading_label', 'Verset');
+  const ctaText = getContent(cm, 'cta_map', 'text', "Venez tel que vous êtes. Le culte principal a lieu le dimanche de 8h00 à 10h30, au 520, avenue N'Djamena, coin Mama Yemo. Une question, une requête de prière, l'envie de servir : l'équipe pastorale vous répond.");
 
   // Explorer section
   const exploreLabel = getContent(cm, 'explore', 'heading_label', 'Explorer');
@@ -679,112 +687,24 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
       <SiteHeader onNavigate={onNavigate} activePage="home" />
       <MobileNav onNavigate={onNavigate} active="home" />
 
-      {/* ═══════ HERO — pleine largeur, photo réelle, implantation à gauche ═══════ */}
+      {/* ═══════ HERO — diaporama plein écran piloté au back-office ═══════ */}
       {isSectionVisible('hero') && (
-      <section className="relative w-full h-[100dvh] m-0 overflow-hidden flex items-end" style={{ marginTop: 0 }}>
-        {/* Photo de reportage — calée en clair-obscur sur le marine */}
-        <div
-          ref={bgRef}
-          className="absolute inset-[-6%] will-change-transform"
-          style={{ transition: 'transform 0.1s linear' }}
-        >
-          {heroImages.map((img: string, i: number) => (
-            <img
-              key={`${i}-${img}`}
-              src={img}
-              srcSet={imageSrcSet(img)}
-              sizes="100vw"
-              alt=""
-              aria-hidden="true"
-              {...{ fetchpriority: i === 0 ? 'high' : 'low' }}
-              decoding="async"
-              className="photo-claro-strong hero-slide-zoom absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-[1500ms] ease-in-out"
-              style={{ opacity: i === heroIndexSafe ? 1 : 0 }}
-            />
-          ))}
-        </div>
-
-        {/* Voile marine : garantit la lisibilité du texte sur la photo */}
-        <div className="hero-scrim absolute inset-0" />
-        <div className="grid-lines absolute inset-0 pointer-events-none" />
-
-        {/* Sélecteur du diaporama — barres fines, registre institutionnel */}
-        {heroImages.length > 1 && (
-          <div className="absolute bottom-10 right-6 z-20 flex gap-1.5 lg:right-10">
-            {heroImages.map((_: string, i: number) => (
-              <button
-                key={i}
-                onClick={() => setHeroIndex(i)}
-                className={`h-0.5 w-8 transition-all duration-500 ${
-                  i === heroIndex ? 'bg-evangile-600 w-14' : 'bg-white/25 hover:bg-white/50'
-                }`}
-                aria-label={`Image ${i + 1}`}
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Mot géant en filigrane — signature de l'affiche */}
-        <span className="watermark absolute -right-8 top-1/2 hidden -translate-y-1/2 text-[22vw] leading-none lg:block">
-          Conquête
-        </span>
-
-        {/* Contenu — aligné sur la grille, bloc en bas à gauche */}
-        <div className="relative z-10 w-full pb-16 pt-24 sm:pb-20 lg:pb-24">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="max-w-3xl">
-              <div className="animate-fade-up flex items-center gap-4">
-                <span className="rule-accent" />
-                <p className="section-eyebrow">{heroSubtitle}</p>
-              </div>
-
-              <div className="animate-fade-up mt-5" style={{ animationDelay: '0.08s' }}>
-                <h1 className="display-title">
-                  <span className="block">{heroTitle1}</span>
-                  <span className="block">{heroTitle2}</span>
-                </h1>
-              </div>
-
-              <div className="animate-fade-up mt-6 max-w-xl border-l-2 pl-5" style={{ animationDelay: '0.16s', borderColor: 'rgb(var(--brand-red-rgb))' }}>
-                <blockquote className="verse-quote">{heroBibleVerse}</blockquote>
-              </div>
-
-              <ServiceCountdown className="animate-fade-up mt-7" special={specialService} />
-
-              <div
-                className="animate-fade-up mt-6 flex flex-wrap items-center gap-3"
-                style={{ animationDelay: '0.32s' }}
-              >
-                <button
-                  onClick={() => onNavigate(heroCtaPrimaryLink as Page)}
-                  className="btn-primary px-6 py-2.5 text-[12.5px]"
-                >
-                  {heroCtaPrimary}
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  onClick={() => onNavigate(heroCtaSecondaryLink as Page)}
-                  className="btn-ghost px-6 py-2.5 text-[12.5px]"
-                >
-                  {heroCtaSecondary}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Indice de défilement — fixe, sans rebond */}
-        <div className="absolute bottom-6 left-1/2 z-10 -translate-x-1/2">
-          <ChevronDown className="h-5 w-5 text-cream/40" />
-        </div>
-      </section>
+        <HeroSlider
+          slides={heroSlides}
+          watermark="Conquête"
+          onNavigate={(page) => onNavigate(page as Page)}
+          autoPlayMs={9000}
+          renderExtra={(index) =>
+            index === 0 ? <ServiceCountdown special={specialService} /> : null
+          }
+        />
       )}
 
       {/* ═══════ BANDE PASSANTE — Communiqués & Countdown ═══════ */}
       {isSectionVisible('topbar') && <TopBar onNavigate={(page: string) => onNavigate(page as Page)} onLiveClick={() => setLiveModalOpen(true)} phone={topbarPhone} email={topbarEmail} marqueeOverride={topbarMarquee} textColor={topbarTextColor} bgColor={topbarBgColor} />}
 
       {/* ═══════ SECTION: À NE PAS MANQUER (carrousel) ═══════ */}
-      {isSectionVisible('agenda') && <UpcomingCarousel events={events} agenda={agenda} serviceImages={serviceImages} onNavigate={onNavigate} />}
+      {isSectionVisible('agenda') && <UpcomingCarousel events={events} agenda={agenda} serviceImages={serviceImages} serviceCtas={serviceCtas} onNavigate={onNavigate} />}
 
       {/* ═══════ SECTION: NOS FONDEMENTS + MOT DU PASTEUR ═══════ */}
       {(isSectionVisible('pillars') || isSectionVisible('unique')) && (
@@ -822,152 +742,160 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
           )}
 
           {isSectionVisible('unique') && (
-          <div id="mot-du-pasteur" className={isSectionVisible('pillars') ? 'relative mt-20 md:mt-28 lg:mt-32' : 'relative'}>
-            <RevealSection className="relative mx-auto w-full max-w-6xl">
+          <div
+            id="mot-du-pasteur"
+            ref={pastorRef}
+            className={`pastor-word relative ${isSectionVisible('pillars') ? 'mt-20 md:mt-28 lg:mt-32' : ''}`}
+          >
+            {pastorBgImage && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 top-[54%] h-[56%] w-[56%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-evangile-600/10 blur-3xl"
+                className="pastor-word-bg"
+                style={{ backgroundImage: `url("${pastorBgImage}")` }}
               />
-              <div className="relative flex min-h-[780px] w-full items-end justify-center overflow-hidden sm:min-h-[880px] lg:min-h-[960px]">
-                {pastorPortrait && portraitUsesCutout && (
-                  <div className="absolute inset-0 flex items-end justify-center">
-                    <img
-                      src={pastorPortraitSrc}
-                      alt={pastorName}
-                      className="h-[78%] w-auto max-w-[92%] object-contain drop-shadow-[0_30px_50px_rgba(0,0,0,0.35)]"
-                      style={{
-                        transform: `scale(${portraitScale})`,
-                        transformOrigin: 'center bottom',
-                      }}
-                      loading="lazy"
-                    />
-                  </div>
-                )}
+            )}
+            <RevealSection className="relative mx-auto w-full max-w-6xl">
+              <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-16">
+                {/* Colonne portrait — PNG détouré posé nu, sans cadre */}
+                <div className="pastor-drift pastor-drift-right pastor-visual relative mx-auto w-full max-w-[430px] lg:mx-0">
+                  <div aria-hidden="true" className="pastor-portrait-glow" />
+                  <div className="relative z-10 flex min-h-[320px] items-end justify-center sm:min-h-[420px] lg:min-h-[500px]">
+                    {pastorPortrait && portraitUsesCutout && (
+                      <div className="pastor-portrait-cutout-wrap">
+                        <img
+                          src={pastorPortraitSrc}
+                          alt={pastorName}
+                          className="pastor-portrait-cutout w-auto max-w-full object-contain"
+                          style={{ maxHeight: 'clamp(320px, 62vw, 560px)' }}
+                          loading="lazy"
+                        />
+                      </div>
+                    )}
 
-                {pastorPortrait && !portraitUsesCutout && (
-                  <div className="absolute inset-y-0 left-1/2 w-full max-w-[620px] -translate-x-1/2">
-                    <img
-                      src={pastorPortraitSrc}
-                      srcSet={imageSrcSet(pastorPortrait)}
-                      sizes="(min-width: 640px) 620px, 100vw"
-                      alt={pastorName}
-                      className="h-full w-full object-cover"
-                      style={{
-                        objectPosition: `${portraitPosXPct}% ${portraitPosYPct}%`,
-                        transform: `scale(${portraitScale})`,
-                        maskImage:
-                          'linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%), linear-gradient(to bottom, transparent 0%, #000 14%, #000 56%, transparent 100%)',
-                        WebkitMaskImage:
-                          'linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%), linear-gradient(to bottom, transparent 0%, #000 14%, #000 56%, transparent 100%)',
-                        maskComposite: 'intersect',
-                        WebkitMaskComposite: 'source-in',
-                      }}
-                      loading="lazy"
-                    />
+                    {pastorPortrait && !portraitUsesCutout && (
+                      <div className="pastor-portrait-photo relative aspect-[4/5] w-full max-w-[330px] overflow-hidden">
+                        <img
+                          src={pastorPortraitSrc}
+                          srcSet={imageSrcSet(pastorPortrait)}
+                          sizes="(min-width: 1024px) 430px, 330px"
+                          alt={pastorName}
+                          className="h-full w-full object-cover"
+                          style={{
+                            objectPosition: `${portraitPosXPct}% ${portraitPosYPct}%`,
+                            transform: `scale(${portraitScale})`,
+                            transformOrigin: 'center top',
+                          }}
+                          loading="lazy"
+                        />
+                      </div>
+                    )}
                   </div>
-                )}
-
-                {/* Volets : le titre se détache en haut, la lettre se pose en bas */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-[26%]"
-                  style={{
-                    background:
-                      'linear-gradient(to bottom, rgb(var(--bg-rgb)) 0%, rgb(var(--bg-rgb) / 0.72) 55%, transparent 100%)',
-                  }}
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[76%] sm:h-[66%]"
-                  style={{
-                    background:
-                      'linear-gradient(to top, rgb(var(--bg-rgb)) 0%, rgb(var(--bg-rgb) / 0.96) 36%, rgb(var(--bg-rgb) / 0.8) 62%, transparent 100%)',
-                  }}
-                />
-
-                <div className="absolute inset-x-0 top-0 z-10 px-4 pb-4 pt-6 sm:pt-8" style={{ textAlign: pastorTextAlign }}>
-                  <div style={moved(posLabel)}>
-                    <div
-                      className={`flex items-center gap-3 ${
-                        pastorTextAlign === 'center'
-                          ? 'justify-center'
-                          : pastorTextAlign === 'right'
-                            ? 'justify-end'
-                            : 'justify-start'
-                      }`}
-                    >
-                      <span className="h-px w-9 bg-evangile-600" />
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-muted">
-                        {pastorWordLabel}
-                      </p>
-                      <span className="h-px w-9 bg-evangile-600" />
-                    </div>
-                  </div>
-                  <h2
-                    className="mt-3 font-hero uppercase text-cream"
-                    style={{
-                      ...moved(posTitle),
-                      fontSize: 'clamp(2.35rem, 6vw, 4rem)',
-                      lineHeight: 0.92,
-                      letterSpacing: '0.02em',
-                    }}
-                  >
-                    {pastorWordTitle}
-                  </h2>
                 </div>
 
-                <div
-                  className="absolute inset-x-0 bottom-0 z-10 px-4 sm:px-8"
-                  style={{ textAlign: pastorTextAlign, paddingBottom: `${28 + pastorTextRaise}px` }}
-                >
-                  <p className="mx-auto max-w-3xl leading-[1.85] text-muted" style={moved(posText1)}>
-                    {pastorWordText1}
-                  </p>
-                  <p className="mx-auto mt-4 max-w-3xl leading-[1.85] text-muted" style={moved(posText2)}>
-                    {pastorWordText2}
-                  </p>
-                  <blockquote className="mx-auto mt-6 max-w-3xl" style={moved(posQuote)}>
-                    <p className="verse-quote">&laquo; {pastorWordQuote} &raquo;</p>
-                  </blockquote>
-                  <p
-                    className="mt-2.5 text-[10px] font-semibold uppercase tracking-[0.24em] text-muted"
-                    style={moved(posRef)}
-                  >
-                    &mdash; {pastorWordQuoteRef}
-                  </p>
-                  <p className="person-name mt-5" style={moved(posName)}>
-                    {pastorName}
-                  </p>
-                  <p className="person-role mt-1" style={moved(posRole)}>
-                    {pastorRole}
-                  </p>
+                {/* Colonne texte — mot fantôme, motif discret, lettre pastorale */}
+                <div className="pastor-drift pastor-drift-left pastor-content relative" style={{ textAlign: pastorTextAlign }}>
+                  {pastorGhostWord && (
+                    <span aria-hidden="true" className="pastor-ghost font-hero">
+                      {pastorGhostWord}
+                    </span>
+                  )}
                   <div
-                    className="mt-6 flex flex-wrap items-center justify-center gap-x-7 gap-y-3"
-                    style={moved(posFooter)}
-                  >
-                    {pastorSignature ? (
-                      <img
-                        src={pastorSignature}
-                        alt="Signature du pasteur"
-                        className="h-11 w-auto object-contain opacity-75"
-                        style={{
-                          transform: `scale(${signatureScale})`,
-                          transformOrigin:
-                            signaturePosX === 'left'
-                              ? 'left center'
-                              : signaturePosX === 'right'
-                                ? 'right center'
-                                : 'center',
-                        }}
-                        loading="lazy"
-                      />
-                    ) : (
-                      <span className="person-role">{pastorChurchLine}</span>
+                    aria-hidden="true"
+                    className="pastor-pattern"
+                    style={
+                      pastorPatternImage
+                        ? { backgroundImage: `url("${pastorPatternImage}")`, backgroundSize: 'auto' }
+                        : undefined
+                    }
+                  />
+                  <div className="relative z-10">
+                    <div className={`flex items-center gap-3 ${pastorAlignFlex}`}>
+                      <span className="h-px w-8 bg-evangile-600" />
+                      <p className="section-eyebrow">{pastorWordLabel}</p>
+                    </div>
+
+                    <h2
+                      className="mt-4 font-hero uppercase text-cream"
+                      style={{
+                        fontSize: 'clamp(2rem, 4.2vw, 3.15rem)',
+                        lineHeight: 0.95,
+                        letterSpacing: '0.02em',
+                      }}
+                    >
+                      {pastorWordTitle}
+                    </h2>
+
+                    <p className={`mt-6 max-w-[56ch] leading-[1.85] text-muted ${pastorBlockAlign}`}>
+                      {pastorWordText1}
+                    </p>
+                    <p className={`mt-4 max-w-[56ch] leading-[1.85] text-muted ${pastorBlockAlign}`}>
+                      {pastorWordText2}
+                    </p>
+
+                    {pastorPoints.length > 0 && (
+                      <ul
+                        className={`pastor-points mt-7 space-y-0 text-left ${pastorTextAlign === 'center' ? 'mx-auto' : pastorTextAlign === 'right' ? 'ml-auto' : ''}`}
+                      >
+                        {pastorPoints.map((point, i) => (
+                          <li key={`${i}-${point}`}>{point}</li>
+                        ))}
+                      </ul>
                     )}
-                    <button onClick={() => onNavigate('about')} className="btn-link">
-                      {pastorVisionLabel}
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
+
+                    <blockquote className={`mt-8 max-w-[54ch] ${pastorQuoteAlign === 'center' ? 'mx-auto text-center' : pastorQuoteAlign === 'right' ? 'ml-auto border-r-2 border-evangile-600 pr-5' : 'border-l-2 border-evangile-600 pl-5'}`}>
+                      <p className="verse-quote">&laquo; {pastorWordQuote} &raquo;</p>
+                    </blockquote>
+                    <p className={`mt-3 max-w-[54ch] text-[10px] font-semibold uppercase tracking-[0.24em] text-muted ${pastorBlockAlign}`}>
+                      &mdash; {pastorWordQuoteRef}
+                    </p>
+
+                    <div
+                      className="mt-9 flex w-full flex-col"
+                      style={{
+                        alignItems:
+                          pastorTextAlign === 'center'
+                            ? 'center'
+                            : pastorTextAlign === 'right'
+                              ? 'flex-end'
+                              : 'flex-start',
+                      }}
+                    >
+                      <p
+                        className="text-cream"
+                        style={{
+                          fontFamily: pastorNameFontStack,
+                          fontSize: 'clamp(2rem, 3.4vw, 2.7rem)',
+                          lineHeight: 1.1,
+                        }}
+                      >
+                        {pastorName}
+                      </p>
+                      <p className="person-role mt-1">{pastorRole}</p>
+                      {pastorSignature && (
+                        <img
+                          src={pastorSignature}
+                          alt="Signature du pasteur"
+                          className="mt-3 h-12 w-auto object-contain opacity-85"
+                          style={{
+                            transform: `scale(${signatureScale})`,
+                            transformOrigin:
+                              signaturePosX === 'left'
+                                ? 'left center'
+                                : signaturePosX === 'right'
+                                  ? 'right center'
+                                  : 'center',
+                          }}
+                          loading="lazy"
+                        />
+                      )}
+                      <p className="mt-2 text-[11px] uppercase tracking-[0.22em] text-muted">
+                        {pastorChurchLine}
+                      </p>
+                      <button onClick={() => onNavigate('about')} className="pastor-cta mt-7">
+                        {pastorVisionLabel}
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1155,26 +1083,23 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
       </section>
       )}
 
-      {/* ═══════ SECTION: BIBLICAL QUOTE (full-width dark) ═══════ */}
-      {isSectionVisible('quote') && (
+      {/* ═══════ SECTION: VERSET DU JOUR (citation + partage) ═══════ */}
+      {isSectionVisible('verse_day') && (
       <section
         className="border-y border-line py-16 md:py-24 lg:py-28"
-        style={{ backgroundColor: 'rgb(var(--bg-rgb))', ...getSectionStyle('quote') }}
+        style={{ backgroundColor: 'rgb(var(--bg-rgb))', ...getSectionStyle('verse_day') }}
       >
         <div className="mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">
           <RevealSection>
             <div className="mx-auto flex max-w-xs items-center gap-4">
               <span className="rule h-px flex-1" />
-              <span className="section-eyebrow">{quoteLabel}</span>
+              <span className="section-eyebrow">Verset du jour</span>
               <span className="rule h-px flex-1" />
             </div>
-
-            <p className="verse-quote mt-8 text-xl leading-relaxed sm:text-2xl" style={sectionColors['quote']?.text ? { color: sectionColors['quote'].text } : { color: 'rgb(var(--text-rgb))' }}>
-              &laquo; {quoteText} &raquo;
-            </p>
-            <p className="mt-8 text-[11px] font-semibold uppercase tracking-[0.22em] text-evangile-600" style={sectionColors['quote']?.text ? { color: sectionColors['quote'].text } : undefined}>
-              &mdash; {quoteRef}
-            </p>
+            <h2 className="section-title mt-5">Un verset à méditer</h2>
+          </RevealSection>
+          <RevealSection className="mt-10">
+            <VerseQuote config={verseConfig} />
           </RevealSection>
         </div>
       </section>
@@ -1206,6 +1131,18 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
 
       {/* ═══════ SECTION: PRIÈRE & TÉMOIGNAGE ═══════ */}
       {isSectionVisible('prayer') && <PrayerTestimony />}
+
+      {/* ═══════ SECTION: FAQ + RÉASSURANCE ═══════ */}
+      {isSectionVisible('faq') && faqItems.length > 0 && (
+        <FaqReassurance
+          label={faqLabel}
+          title={faqTitle}
+          intro={faqIntro}
+          items={faqItems}
+          reassuranceLabel={reassuranceLabel}
+          points={reassurancePoints}
+        />
+      )}
 
       {/* ═══════ SECTION: MAP + CTA FINAL ═══════ */}
       {isSectionVisible('cta') && (

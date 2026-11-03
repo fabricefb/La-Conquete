@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Lock, Mail, Eye, EyeOff, Loader2, UserPlus, AlertTriangle } from '../../lib/icons';
-import { HardDrive } from 'lucide-react';
+import { ArrowLeft, HardDrive } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useDynamicTheme } from '../../contexts/DynamicTheme';
 import { resolveLogo } from '../../lib/brand';
@@ -11,7 +11,11 @@ import { GoogleAuthButton } from '../auth/GoogleAuthButton';
 
 type Mode = 'login' | 'signup';
 
-export default function AdminLogin() {
+interface AdminLoginProps {
+  onBackToSite?: () => void;
+}
+
+export default function AdminLogin({ onBackToSite }: AdminLoginProps) {
   const { signIn, signInLocal } = useAuth();
   const { colorMode } = useDynamicTheme();
   const { addToast } = useToast();
@@ -166,8 +170,19 @@ export default function AdminLogin() {
   };
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-bg px-4 py-12 text-cream">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-bg px-4 pb-12 pt-28 text-cream sm:py-12">
       <div className="grid-lines pointer-events-none absolute inset-0 opacity-40" aria-hidden="true" />
+
+      {onBackToSite && (
+        <button
+          type="button"
+          onClick={onBackToSite}
+          className="absolute left-4 top-4 z-10 flex items-center gap-2 border border-line bg-bg/70 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted transition-colors hover:border-evangile-600/50 hover:text-cream sm:left-6 sm:top-6"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Retour au site
+        </button>
+      )}
 
       <div className="relative w-full max-w-[26rem]">
         {/* ─── Brand ─── */}

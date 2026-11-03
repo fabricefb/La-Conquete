@@ -4,6 +4,7 @@ import { isLocalAdminSession } from '../lib/localBackend';
 import AdminLogin from '../components/admin/AdminLogin';
 import { AdminLayout } from '../components/admin/AdminLayout';
 import { DashboardTab } from '../components/admin/tabs/DashboardTab';
+import { MySpaceTab } from '../components/admin/tabs/MySpaceTab';
 import { SettingsTab } from '../components/admin/tabs/SettingsTab';
 import { ContentsTab } from '../components/admin/tabs/ContentsTab';
 import { ArticlesTab } from '../components/admin/tabs/ArticlesTab';
@@ -13,6 +14,7 @@ import { DepartmentsTab } from '../components/admin/tabs/DepartmentsTab';
 import { MinistriesTab } from '../components/admin/tabs/MinistriesTab';
 import { MediaCommunicationTab } from '../components/admin/tabs/MediaCommunicationTab';
 import { TestimonialsTab } from '../components/admin/tabs/TestimonialsTab';
+import { PrieresTab } from '../components/admin/tabs/PrieresTab';
 import { MessagesTab } from '../components/admin/tabs/MessagesTab';
 import { ThemeTab } from '../components/admin/tabs/ThemeTab';
 import { PastorsTab } from '../components/admin/tabs/PastorsTab';
@@ -32,12 +34,13 @@ import { EvangelismTab } from '../components/admin/tabs/EvangelismTab';
 import { PredicationsTab } from '../components/admin/tabs/PredicationsTab';
 import { AnnoncesTab } from '../components/admin/tabs/AnnoncesTab';
 import { CommuniquesTab } from '../components/admin/tabs/CommuniquesTab';
+import { VerseDayTab } from '../components/admin/tabs/VerseDayTab';
 import { EmissionsTab } from '../components/admin/tabs/EmissionsTab';
 import { ActivityCardsTab } from '../components/admin/tabs/ActivityCardsTab';
 import { VisualsTab } from '../components/admin/tabs/VisualsTab';
 import { ShieldOff, Eye, Shield } from '../lib/icons';
 import { AdminAccessProvider } from '../contexts/AdminAccessContext';
-import { PASTORAL_TABS } from '../lib/adminAccess';
+import { tabsForProfile, serviceSpaceLabel } from '../lib/adminAccess';
 import type { AdminTab } from '../types';
 import type { Page } from '../lib/navigation';
 
@@ -47,18 +50,31 @@ interface AdminPageProps {
 
 export function AdminPage({ onNavigate }: AdminPageProps) {
   const { user, isFullAdmin, hasBackOffice, loading, profileLoading, profile, refreshProfile } = useAuth();
-  const [activeTab, setActiveTab] = useState<AdminTab>(() => (isLocalAdminSession() ? 'homepage_builder' : 'dashboard'));
+  const [activeTab, setActiveTab] = useState<AdminTab>(() => {
+    const saved = sessionStorage.getItem('lc_bo_tab') as AdminTab | null;
+    if (saved) return saved;
+    return isLocalAdminSession() ? 'homepage_builder' : 'dashboard';
+  });
   const [tabChosen, setTabChosen] = useState(false);
 
   /* En local, on ouvre l'éditeur de la page d'accueil : c'est le point
-     d'entrée qui suit l'ordre visuel du site. */
+     d'entrée qui suit l'ordre visuel du site. Les rôles de service, eux,
+     arrivent sur « Mon espace ». */
   useEffect(() => {
-    if (user && !tabChosen && isLocalAdminSession()) setActiveTab('homepage_builder');
-  }, [user, tabChosen]);
+    if (!profile || !user) return;
+    if (isFullAdmin) {
+      if (!tabChosen && isLocalAdminSession()) setActiveTab('homepage_builder');
+      return;
+    }
+    const allowed = tabsForProfile(profile);
+    setActiveTab((current) => (allowed.has(current) ? current : 'my_space'));
+  }, [profile, user, isFullAdmin, tabChosen]);
 
   function changeTab(tab: AdminTab) {
     setTabChosen(true);
     setActiveTab(tab);
+    /* On retrouve le même onglet après un retour ou un rafraîchissement. */
+    sessionStorage.setItem('lc_bo_tab', tab);
   }
 
   // While checking auth session or loading profile after login
@@ -75,7 +91,25 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
 
   // Not logged in → show login
   if (!user) {
-    return <AdminLogin />;
+    return <AdminLogin onBackToSite={() => onNavigate('home')} />;
+  }
+
+  /* Profil non chargé (réseau lent, RLS) : on ne ferme pas le back-office,
+     on propose simplement de réessayer. */
+  if (!profile) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg px-4">
+        <div className="panel w-full max-w-md p-8 text-center">
+          <div className="mx-auto h-8 w-8 animate-spin border-2 border-line border-t-evangile-600" />
+          <p className="mt-4 text-sm text-muted">
+            Votre profil administrateur n'est pas encore disponible.
+          </p>
+          <button onClick={() => refreshProfile()} className="btn-primary mt-5">
+            Réessayer
+          </button>
+        </div>
+      </div>
+    );
   }
 
   // Logged in but without management access → show diagnostic + fix button
@@ -119,7 +153,8 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
   // Admin → show back-office
   function renderTab() {
     switch (activeTab) {
-      case 'dashboard': return <DashboardTab onTabChange={changeTab} />;
+      case 'my_space': return <MySpaceTab onTabChange={changeTab} />;
+      case 'dashboard': return <DashboardTab onTabChange={changeTab} onNavigate={onNavigate} />;
       case 'settings': return <SettingsTab />;
       case 'contents': return <ContentsTab />;
       case 'articles': return <ArticlesTab />;
@@ -133,6 +168,7 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
       case 'pipeline': return <PipelineTab />;
       case 'media_communication': return <MediaCommunicationTab />;
       case 'testimonials': return <TestimonialsTab />;
+      case 'prieres': return <PrieresTab />;
       case 'messages': return <MessagesTab />;
       case 'pastors': return <PastorsTab />;
       case 'onboarding': return <OnboardingTab />;
@@ -149,13 +185,15 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
       case 'annonces': return <AnnoncesTab />;
       case 'communiques': return <CommuniquesTab />;
       case 'emissions': return <EmissionsTab />;
+      case 'verse_day': return <VerseDayTab />;
       case 'activity_cards': return <ActivityCardsTab />;
       case 'visuals': return <VisualsTab onTabChange={changeTab} />;
-      default: return <DashboardTab onTabChange={changeTab} />;
+      default: return <DashboardTab onTabChange={changeTab} onNavigate={onNavigate} />;
     }
   }
 
-  const activeTabAllowed = isFullAdmin || PASTORAL_TABS.has(activeTab);
+  const activeTabAllowed = isFullAdmin || tabsForProfile(profile).has(activeTab);
+  const spaceLabel = serviceSpaceLabel(profile, isFullAdmin);
 
   return (
     <AdminAccessProvider isFullAdmin={isFullAdmin}>
@@ -165,10 +203,13 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
         <div className="mb-4 flex items-start gap-3 border border-line border-l-2 border-l-evangile-600 bg-bg-card px-4 py-3">
           <Eye className="mt-0.5 h-4 w-4 shrink-0 text-[rgb(var(--accent-red-rgb))]" />
           <div>
-            <p className="text-sm font-medium text-cream">Espace pastoral</p>
+            <p className="text-sm font-medium text-cream">{spaceLabel === 'Secrétariat' ? 'Espace secrétariat' : spaceLabel}</p>
             <p className="mt-0.5 text-xs leading-relaxed text-muted">
-              Vous gérez la vie de l'église et les contenus. Les comptes, les paramètres
-              et la validation des chefs de département relèvent de l'administration.
+              {spaceLabel === 'Secrétariat'
+                ? 'Vous publiez les communiqués, suivez les départements et la planification des cultes. Les comptes et les paramètres du site relèvent de l’administration.'
+                : spaceLabel === 'Espace pastoral'
+                  ? 'Vous gérez la vie de l’église et les communications. Les comptes, les paramètres et la validation des chefs de département relèvent de l’administration.'
+                  : 'Vous intervenez sur les départements, les créneaux, les affectations et les communiqués. Les comptes et les paramètres du site relèvent de l’administration.'}
             </p>
           </div>
         </div>

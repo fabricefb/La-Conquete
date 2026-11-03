@@ -10,11 +10,11 @@ import {
   Menu, X, Crown, Bell, Heart,
   ClipboardList, Shield, Clock, Building2, LayoutDashboard,
   UserCheck, BookOpen, Zap, Radio, MonitorPlay, Headphones,
-  Megaphone, Tv, ScrollText, Newspaper, HardDrive, Download,
+  Megaphone, Tv, ScrollText, Newspaper, HardDrive, Download, User, ExternalLink,
 } from 'lucide-react';
 import type { AdminTab } from '../../types';
 import type { Page } from '../../lib/navigation';
-import { PASTORAL_TABS } from '../../lib/adminAccess';
+import { tabsForProfile, serviceSpaceLabel } from '../../lib/adminAccess';
 
 // ─── Grouped tab definitions ──────────────────────────────────────
 interface TabDef { id: AdminTab; label: string; Icon: typeof Settings }
@@ -48,10 +48,12 @@ const tabGroups: TabGroup[] = [
       { id: 'theme', label: 'Thème', Icon: Palette },
       { id: 'animations', label: 'Animations', Icon: Zap },
       { id: 'testimonials', label: 'Témoignages', Icon: MessageSquare },
+      { id: 'prieres', label: 'Requêtes de prière', Icon: Heart },
       { id: 'messages', label: 'Messages', Icon: MessageSquare },
       { id: 'annonces', label: 'Annonces', Icon: Megaphone },
       { id: 'communiques', label: 'Communiqués', Icon: ScrollText },
       { id: 'emissions', label: 'Émissions', Icon: Tv },
+      { id: 'verse_day', label: 'Verset du jour', Icon: BookOpen },
     ],
   },
   {
@@ -85,6 +87,55 @@ const tabGroups: TabGroup[] = [
   },
 ];
 
+/* Espaces de service : les groupes « Pages » et « Contenu » de
+   l'administration n'ont pas lieu d'être chez le pasteur ni chez les rôles
+   de service. La vie de l'église est regroupée par usage. */
+const staffGroups: TabGroup[] = [
+  {
+    title: 'Mon espace',
+    tabs: [{ id: 'my_space', label: 'Mon espace', Icon: User }],
+  },
+  {
+    title: 'Pilotage',
+    tabs: [
+      { id: 'dashboard', label: 'Tableau de bord', Icon: LayoutDashboard },
+      { id: 'alerts', label: 'Alertes & Visites', Icon: Bell },
+    ],
+  },
+  {
+    title: 'Organisation',
+    tabs: [
+      { id: 'departments', label: 'Départements', Icon: Building2 },
+      { id: 'ministries', label: 'Ministères', Icon: Users },
+      { id: 'assignments', label: 'Affectations', Icon: Users },
+      { id: 'creneaux', label: 'Créneaux', Icon: Clock },
+      { id: 'events', label: 'Événements', Icon: Calendar },
+      { id: 'media_communication', label: 'Média & Communication', Icon: MonitorPlay },
+    ],
+  },
+  {
+    title: 'Communication',
+    tabs: [
+      { id: 'communiques', label: 'Communiqués', Icon: ScrollText },
+      { id: 'annonces', label: 'Annonces', Icon: Megaphone },
+      { id: 'messages', label: 'Messages', Icon: MessageSquare },
+      { id: 'testimonials', label: 'Témoignages', Icon: MessageSquare },
+      { id: 'prieres', label: 'Requêtes de prière', Icon: Heart },
+      { id: 'emissions', label: 'Émissions', Icon: Tv },
+      { id: 'verse_day', label: 'Verset du jour', Icon: BookOpen },
+    ],
+  },
+  {
+    title: 'Pastorale',
+    tabs: [
+      { id: 'pipeline', label: 'Pipeline Âmes', Icon: Heart },
+      { id: 'onboarding', label: 'Onboarding', Icon: ClipboardList },
+      { id: 'protocol', label: 'Protocole', Icon: UserCheck },
+      { id: 'evangelism', label: 'Évangélisation', Icon: Heart },
+    ],
+  },
+];
+
 interface AdminLayoutProps {
   activeTab: AdminTab;
   onTabChange: (tab: AdminTab) => void;
@@ -97,27 +148,16 @@ function SidebarNav({
   activeTab,
   onTabChange,
   onClose,
-  isFullAdmin = true,
+  groups,
 }: {
   activeTab: AdminTab;
   onTabChange: (tab: AdminTab) => void;
   onClose?: () => void;
-  isFullAdmin?: boolean;
+  groups: TabGroup[];
 }) {
-  // Le pasteur principal ne voit que les onglets de l'espace pastoral ;
-  // les écrans d'administration restent hors de sa navigation.
-  const visibleGroups = isFullAdmin
-    ? tabGroups
-    : tabGroups
-        .map((group) => ({
-          ...group,
-          tabs: group.tabs.filter((tab) => PASTORAL_TABS.has(tab.id)),
-        }))
-        .filter((group) => group.tabs.length > 0);
-
   return (
     <nav className="flex-1 overflow-y-auto py-5">
-      {visibleGroups.map((group, gi) => (
+      {groups.map((group, gi) => (
         <div key={group.title} className={gi > 0 ? 'mt-6' : ''}>
           {/* ── Section header ── */}
           <div className="mb-1 flex items-center gap-2 px-4">
@@ -159,7 +199,16 @@ export function AdminLayout({ activeTab, onTabChange, onNavigate, children, isFu
   const logoUrl = resolveLogo(colorMode);
   const { addToast } = useToast();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const spaceLabel = isFullAdmin ? 'Back-office' : 'Espace pastoral';
+  const spaceLabel = serviceSpaceLabel(profile, isFullAdmin);
+  const allowedTabs = tabsForProfile(profile);
+  const visibleGroups = isFullAdmin
+    ? tabGroups
+    : staffGroups
+        .map((group) => ({
+          ...group,
+          tabs: group.tabs.filter((tab) => allowedTabs.has(tab.id)),
+        }))
+        .filter((group) => group.tabs.length > 0);
 
   async function handleSignOut() {
     try {
@@ -219,10 +268,14 @@ export function AdminLayout({ activeTab, onTabChange, onNavigate, children, isFu
           <div className="flex items-center gap-2">
             <button
               onClick={() => onNavigate('home')}
-              className="btn-ghost hidden px-3 py-2 text-[10px] uppercase tracking-[0.16em] sm:flex"
+              className="btn-ghost flex items-center gap-1.5 px-2.5 py-2 text-[10px] uppercase tracking-[0.14em] sm:px-3 sm:tracking-[0.16em]"
+              aria-label="Voir le site public"
+              title="Voir le site public"
             >
-              Voir le site
-              <ChevronRight className="h-3 w-3" />
+              <ExternalLink className="h-3.5 w-3.5 sm:hidden" />
+              <span className="hidden sm:inline">Voir le site</span>
+              <span className="sm:hidden">Site</span>
+              <ChevronRight className="hidden h-3 w-3 sm:block" />
             </button>
             <div className="flex items-center gap-2.5 border border-line bg-white/[0.03] px-2.5 py-1.5">
               <span className="flex h-6 w-6 items-center justify-center bg-accent-400/15 font-hero text-[11px] leading-none text-accent-400">
@@ -246,7 +299,7 @@ export function AdminLayout({ activeTab, onTabChange, onNavigate, children, isFu
       <div className="flex">
         {/* ─── Sidebar (desktop) ─── */}
         <aside className="hidden border-r border-line bg-bg/50 lg:sticky lg:top-16 lg:flex lg:h-[calc(100vh-4rem)] lg:w-60 lg:flex-col">
-          <SidebarNav activeTab={activeTab} onTabChange={onTabChange} isFullAdmin={isFullAdmin} />
+          <SidebarNav activeTab={activeTab} onTabChange={onTabChange} groups={visibleGroups} />
         </aside>
 
         {/* ─── Mobile sidebar overlay ─── */}
@@ -275,7 +328,20 @@ export function AdminLayout({ activeTab, onTabChange, onNavigate, children, isFu
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <SidebarNav activeTab={activeTab} onTabChange={onTabChange} onClose={() => setSidebarOpen(false)} isFullAdmin={isFullAdmin} />
+              <SidebarNav activeTab={activeTab} onTabChange={onTabChange} onClose={() => setSidebarOpen(false)} groups={visibleGroups} />
+              <div className="mt-auto border-t border-line p-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    onNavigate('home');
+                  }}
+                  className="btn-ghost flex w-full items-center justify-center gap-2 py-2.5 text-[10px] uppercase tracking-[0.16em]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  Voir le site public
+                </button>
+              </div>
             </aside>
           </div>
         )}

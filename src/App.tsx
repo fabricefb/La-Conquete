@@ -13,6 +13,7 @@ const DashboardPage = lazy(() => import('./pages/DashboardPage').then(m => ({ de
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { DynamicThemeProvider } from './contexts/DynamicTheme';
+import { AnimationProvider } from './contexts/AnimationProvider';
 import { OnboardingFlow } from './components/onboarding/OnboardingFlow';
 import { AuthModal } from './components/auth/AuthModal';
 import { AudioPlayer } from './components/AudioPlayer';
@@ -27,18 +28,20 @@ const ReportsPage = lazy(() => import('./pages/ReportsPage').then(m => ({ defaul
 const CommunicationPage = lazy(() => import('./pages/CommunicationPage').then(m => ({ default: m.CommunicationPage })));
 const PredicationsPage = lazy(() => import('./pages/PredicationsPage').then(m => ({ default: m.PredicationsPage })));
 const CommuniquesPage = lazy(() => import('./pages/CommuniquesPage').then(m => ({ default: m.CommuniquesPage })));
+const VerseDayPage = lazy(() => import('./pages/VerseDayPage').then(m => ({ default: m.VerseDayPage })));
 const AnnoncesPage = lazy(() => import('./pages/AnnoncesPage').then(m => ({ default: m.AnnoncesPage })));
 const DonsPage = lazy(() => import('./pages/DonsPage').then(m => ({ default: m.DonsPage })));
 const PasteursPage = lazy(() => import('./pages/PasteursPage').then(m => ({ default: m.PasteursPage })));
 const MinisteresPage = lazy(() => import('./pages/MinisteresPage').then(m => ({ default: m.MinisteresPage })));
 const MissionsPage = lazy(() => import('./pages/MissionsPage').then(m => ({ default: m.MissionsPage })));
+const EvangelisationPage = lazy(() => import('./pages/EvangelisationPage').then(m => ({ default: m.EvangelisationPage })));
 const BlogPage = lazy(() => import('./pages/BlogPage').then(m => ({ default: m.BlogPage })));
 const CulteFormPage = lazy(() => import('./pages/CulteFormPage').then(m => ({ default: m.CulteFormPage })));
 const FormOrateurBrandedPage = lazy(() => import('./pages/FormOrateurBrandedPage').then(m => ({ default: m.FormOrateurBrandedPage })));
 const IntrouvablePage = lazy(() => import('./pages/IntrouvablePage').then(m => ({ default: m.IntrouvablePage })));
 const ConfidentialitePage = lazy(() => import('./pages/ConfidentialitePage').then(m => ({ default: m.ConfidentialitePage })));
 
-const VALID_PAGES: Page[] = ['home', 'about', 'activities', 'events', 'media', 'contact', 'dons', 'admin', 'introuvable', 'connexion', 'dashboard', 'crm', 'reports', 'communication', 'pastoral', 'predications', 'annonces', 'communiques', 'pasteurs', 'ministeres', 'missions', 'blog', 'confidentialite'];
+const VALID_PAGES: Page[] = ['home', 'about', 'activities', 'events', 'media', 'contact', 'dons', 'admin', 'introuvable', 'connexion', 'dashboard', 'crm', 'reports', 'communication', 'pastoral', 'predications', 'annonces', 'communiques', 'verset', 'pasteurs', 'ministeres', 'missions', 'evangelisation', 'blog', 'confidentialite'];
 
 /* Anciennes URL conservées : on redirige vers la page qui porte désormais
    l'information, sans casser les liens déjà partagés. */
@@ -46,7 +49,6 @@ const LEGACY_ROUTES: Record<string, Page> = {
   vision: 'about',
   culte: 'activities',
   jeunesse: 'activities',
-  evangelisation: 'activities',
   enseignements: 'blog',
   emissions: 'media',
   emision: 'media',
@@ -117,23 +119,6 @@ function AppRouter() {
   const [formToken, setFormToken] = useState<string | null>(getFormCulteToken);
   const [formOrateurToken, setFormOrateurToken] = useState<string | null>(getFormOrateurToken);
 
-  // ── Redirect admin/pastor to #bo after login ──
-  useEffect(() => {
-    if (!authLoading && user && hasBackOffice && page === 'home') {
-      // Only auto-redirect if user just landed on home after login
-      // (not if they manually navigated back to home)
-      const redirected = sessionStorage.getItem('lc_admin_redirected');
-      if (!redirected) {
-        sessionStorage.setItem('lc_admin_redirected', '1');
-        setPage('admin');
-      }
-    }
-    // Clear flag on logout
-    if (!user) {
-      sessionStorage.removeItem('lc_admin_redirected');
-    }
-  }, [authLoading, user, hasBackOffice, page, setPage]);
-
   // ── Retour de la connexion Google : ouvrir l'espace personnel ──
   useEffect(() => {
     if (authLoading || !user || hasBackOffice) return;
@@ -203,36 +188,40 @@ function AppRouter() {
         ) : formOrateurToken ? (
           <FormOrateurBrandedPage token={formOrateurToken} />
         ) : (
-          (() => {
-            switch (page) {
-              case 'home': return <HomePage {...nav} />;
-              case 'about': return <AboutPage {...nav} />;
-              case 'activities': return <ActivitiesPage {...nav} />;
-              case 'events': return <EventsPage {...nav} />;
-              case 'media': return <MediaPage {...nav} />;
-              case 'contact': return <ContactPage {...nav} />;
-              case 'admin': return <AdminPage onNavigate={setPage} />;
-              case 'introuvable': return <IntrouvablePage {...nav} />;
-              case 'confidentialite': return <ConfidentialitePage {...nav} />;
-              case 'dashboard': return <DashboardPage onNavigate={setPage} />;
-              case 'crm': return <CrmPage {...nav} />;
-              case 'pastoral': return <PastoralPage onNavigate={setPage} />;
-              case 'reports': return <ReportsPage {...nav} />;
-              case 'communication': return <CommunicationPage onNavigate={setPage} />;
-              case 'predications': return <PredicationsPage {...nav} />;
-              case 'communiques': return <CommuniquesPage {...nav} />;
-              case 'annonces': return <AnnoncesPage {...nav} />;
-              case 'dons': return <DonsPage {...nav} />;
-              case 'pasteurs': return <PasteursPage {...nav} />;
-              case 'ministeres': return <MinisteresPage {...nav} />;
-              case 'missions': return <MissionsPage {...nav} />;
-              case 'blog': return <BlogPage {...nav} />;
-              default: return <HomePage {...nav} />;
-            }
-          })()
+          <div key={page} className="page-enter">
+            {(() => {
+              switch (page) {
+                case 'home': return <HomePage {...nav} />;
+                case 'about': return <AboutPage {...nav} />;
+                case 'activities': return <ActivitiesPage {...nav} />;
+                case 'events': return <EventsPage {...nav} />;
+                case 'media': return <MediaPage {...nav} />;
+                case 'contact': return <ContactPage {...nav} />;
+                case 'admin': return <AdminPage onNavigate={setPage} />;
+                case 'introuvable': return <IntrouvablePage {...nav} />;
+                case 'confidentialite': return <ConfidentialitePage {...nav} />;
+                case 'dashboard': return <DashboardPage onNavigate={setPage} />;
+                case 'crm': return <CrmPage {...nav} />;
+                case 'pastoral': return <PastoralPage onNavigate={setPage} />;
+                case 'reports': return <ReportsPage {...nav} />;
+                case 'communication': return <CommunicationPage onNavigate={setPage} />;
+                case 'predications': return <PredicationsPage {...nav} />;
+                case 'communiques': return <CommuniquesPage {...nav} />;
+                case 'verset': return <VerseDayPage {...nav} />;
+                case 'annonces': return <AnnoncesPage {...nav} />;
+                case 'dons': return <DonsPage {...nav} />;
+                case 'pasteurs': return <PasteursPage {...nav} />;
+                case 'ministeres': return <MinisteresPage {...nav} />;
+                case 'missions': return <MissionsPage {...nav} />;
+                case 'evangelisation': return <EvangelisationPage {...nav} />;
+                case 'blog': return <BlogPage {...nav} />;
+                default: return <HomePage {...nav} />;
+              }
+            })()}
+          </div>
         )}
       </Suspense>
-      <AuthModal isOpen={authOpen} onClose={() => { closeAuth(); sessionStorage.removeItem('lc_admin_redirected'); }} initialView={authView} />
+      <AuthModal isOpen={authOpen} onClose={closeAuth} initialView={authView} />
       {/* ── Global Innovation Components ── */}
       <AudioPlayer />
       <PWAInstallPrompt />
@@ -266,12 +255,14 @@ function OnboardingOverlay() {
 export default function App() {
   return (
     <DynamicThemeProvider>
-      <AuthProvider>
-        <ToastProvider>
-          <AppRouter />
-          <OnboardingOverlay />
-        </ToastProvider>
-      </AuthProvider>
+      <AnimationProvider>
+        <AuthProvider>
+          <ToastProvider>
+            <AppRouter />
+            <OnboardingOverlay />
+          </ToastProvider>
+        </AuthProvider>
+      </AnimationProvider>
     </DynamicThemeProvider>
   );
 }
