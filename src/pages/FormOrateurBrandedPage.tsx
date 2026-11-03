@@ -5,7 +5,7 @@ import type { WorshipFormLink, WorshipService } from '../types';
 
 const LOGO_URL = 'https://la-conquete.pages.dev/logo-conquete.png';
 const CHURCH_PHOTO = 'https://la-conquete.pages.dev/church-photo-2.webp';
-const CHURCH_NAME = 'Eglise Evangélique La Conquête';
+const CHURCH_NAME = 'Église Évangélique La Conquête';
 
 /* CSS keyframes injected once */
 const ANIM_STYLE_ID = 'form-orateur-anim-style';
@@ -233,15 +233,19 @@ export function FormOrateurBrandedPage({ token }: Props) {
       let bible_book: string | null = null;
       let bible_chapter: string | null = null;
       let bible_verses: string | null = null;
-      const firstVerse = verses.find(v => v.trim());
+      /* Toutes les références saisies sont conservées : auparavant seule la
+         première arrivait jusqu'à l'équipe média. */
+      const filledVerses = verses.map((v) => v.trim()).filter(Boolean);
+      const firstVerse = filledVerses[0];
       if (firstVerse) {
         const match = firstVerse.match(/^(.+?)\s+(\d+)(?::([\d\-]+))?$/);
         if (match) {
           bible_book = match[1].trim();
           bible_chapter = match[2];
-          bible_verses = match[3] || '';
+          bible_verses = [match[3] || '', ...filledVerses.slice(1)].filter(Boolean).join('; ') || null;
         } else {
-          bible_book = firstVerse.trim();
+          bible_book = firstVerse;
+          bible_verses = filledVerses.slice(1).join('; ') || null;
         }
       }
 
