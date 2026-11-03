@@ -248,12 +248,16 @@ export function PlanificationTab() {
   const [loading, setLoading] = useState(true);
   const [moduleError, setModuleError] = useState(false);
 
-  /* ── Permissions : admin + chef de dept peuvent planifier, membres voient en lecture seule ── */
+  /* ── Permissions : admin, pasteur, chef de dept, membre Média et
+     secrétaire planifient ; les autres membres voient en lecture seule. ── */
   const [isDeptLeader, setIsDeptLeader] = useState(false);
+  const [isMediaMember, setIsMediaMember] = useState(false);
     const isPrincipalPastor = profile?.is_principal_pastor === true;
   const isPastor = (profile?.role_level ?? 0) >= 4;
-  const canPlan = isFullAdmin || isDeptLeader || isPrincipalPastor || isPastor;
-  const canEditForm = isFullAdmin || isDeptLeader || isPrincipalPastor || isPastor;
+  const isSecretary = profile?.pastor_category === 'secretaire';
+  const canPlan = isFullAdmin || isDeptLeader || isMediaMember
+    || isPrincipalPastor || isPastor || isSecretary;
+  const canEditForm = canPlan;
 
   /* ── State: Cultes ── */
   const [services, setServices] = useState<WorshipService[]>([]);
@@ -307,17 +311,27 @@ export function PlanificationTab() {
       }
       const svcs = enrichServicesWithDeadlines(rawSvcs);
 
-      // Check if user is a department leader (chef de département)
+      // Chef de département ou membre du département Média & Communication
       if (user && !isFullAdmin) {
         try {
-          const { data: leaderCheck } = await supabase
+          const { data: memberships } = await supabase
             .from('department_members')
-            .select('id')
+            .select('department_id,role_in_dept,is_active')
             .eq('user_id', user.id)
-            .eq('role_in_dept', 'leader')
-            .eq('is_active', true)
-            .limit(1);
-          setIsDeptLeader((leaderCheck?.length ?? 0) > 0);
+            .eq('is_active', true);
+          const rows = (memberships ?? []) as { department_id: string; role_in_dept: string | null }[];
+          setIsDeptLeader(rows.some((m) => m.role_in_dept === 'leader'));
+          const deptIds = [...new Set(rows.map((m) => m.department_id).filter(Boolean))];
+          if (deptIds.length > 0) {
+            const { data: depts } = await supabase
+              .from('departments')
+              .select('id,name')
+              .in('id', deptIds);
+            setIsMediaMember(((depts ?? []) as { name: string | null }[])
+              .some((d) => /m[ée]dia/i.test(d.name ?? '')));
+          } else {
+            setIsMediaMember(false);
+          }
         } catch { /* non-critical, default to false */ }
       }
       setServices(svcs);

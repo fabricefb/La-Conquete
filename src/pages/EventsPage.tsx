@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { db, buildContentMap, getContent, isSupabaseConfigured } from '../lib/supabase';
 import type { ChurchEvent } from '../types';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
@@ -9,7 +9,7 @@ import { MobileNav } from '../components/MobileNav';
 import { UniversalHero } from '../components/UniversalHero';
 import { FeaturedSpeakers, type FeaturedSpeaker } from '../components/home/FeaturedSpeakers';
 import { formatDate } from '../lib/date';
-import { SERVICE_TIMES } from '../lib/services';
+import { useServiceTimes } from '../lib/hooks/useServiceTimes';
 import { CHURCH } from '../lib/church';
 import { MARATHON } from '../lib/events';
 import { imageSrcSet } from '../lib/images';
@@ -47,16 +47,46 @@ function RevealSection({ children, className = '' }: { children: React.ReactNode
   return <div ref={ref} className={`reveal ${visible ? 'in' : ''} ${className}`}>{children}</div>;
 }
 
+/* Lien partagé « #events/<id> » : on met en évidence l'événement visé. */
+function readFocusEventId(): string | null {
+  const raw = window.location.hash.replace('#', '').replace(/^\/+/, '');
+  const [base, id] = raw.split('/');
+  return base === 'events' && id ? id : null;
+}
+
 export function EventsPage({ onNavigate }: EventsPageProps) {
   const { colorMode, toggleColorMode } = useDynamicTheme();
+  const serviceTimes = useServiceTimes();
   const [events, setEvents] = useState<ChurchEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [contentMap, setContentMap] = useState<Record<string, string>>({});
+  const [focusEventId, setFocusEventId] = useState<string | null>(readFocusEventId);
 
   useReveal();
+
+  useEffect(() => {
+    const sync = () => setFocusEventId(readFocusEventId());
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+
+  const scrolledToFocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusEventId || loading || scrolledToFocus.current === focusEventId) return;
+    const el = document.getElementById(`event-${focusEventId}`);
+    if (!el) return;
+    scrolledToFocus.current = focusEventId;
+    // Délai court : le routeur remonte en haut et les animations d'entrée
+    // décalent la mise en page après le montage.
+    const timer = window.setTimeout(() => {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [focusEventId, loading, events]);
+
 
   useEffect(() => {
     let cancelled = false;
@@ -343,9 +373,13 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                   const { day, month } = formatDate(event.event_date);
                   const time = new Date(event.event_date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
                   const isFeatured = featured?.id === event.id;
+                  const isFocused = focusEventId === event.id;
                   return (
                     <RevealSection key={event.id} className={`reveal-delay-${(i % 3) + 1}`}>
-                      <article className={`grid gap-px bg-line ${isFeatured ? 'lg:grid-cols-[280px_1fr]' : 'sm:grid-cols-[140px_1fr]'}`}>
+                      <article
+                        id={`event-${event.id}`}
+                        className={`grid gap-px bg-line ${isFeatured ? 'lg:grid-cols-[280px_1fr]' : 'sm:grid-cols-[140px_1fr]'} ${isFocused ? 'outline outline-2 outline-offset-4 outline-evangile-600' : ''}`}
+                      >
                         <div className="relative flex flex-col justify-center overflow-hidden bg-bg-card p-6">
                           {isFeatured && event.image_url && (
                             <>
@@ -419,8 +453,8 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
             </RevealSection>
 
             <div className="mt-10 grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-4">
-              {SERVICE_TIMES.map(({ day, service, time }, i) => (
-                <RevealSection key={day} className={`reveal-delay-${(i % 4) + 1}`}>
+              {serviceTimes.map(({ day, service, time }, i) => (
+                <RevealSection key={`${day}-${i}`} className={`reveal-delay-${(i % 4) + 1}`}>
                   <div className="h-full bg-bg-card p-6">
                     <span className="block h-1 w-10 bg-evangile-600" />
                     <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.24em] text-evangile-600">{day}</p>

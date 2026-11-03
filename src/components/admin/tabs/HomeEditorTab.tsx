@@ -17,7 +17,6 @@ import {
   MessageSquare,
   Newspaper,
   Palette,
-  Quote,
   RotateCcw,
   Save,
   Users,
@@ -27,6 +26,7 @@ import { CHURCH } from '../../../lib/church';
 import { useToast } from '../../../contexts/ToastContext';
 import { useAdminAccess } from '../../../contexts/AdminAccessContext';
 import { ImageListField } from '../ImageListField';
+import { HeroSlidesEditor } from '../HeroSlidesEditor';
 import {
   loadSectionColors,
   saveSectionColors,
@@ -101,6 +101,8 @@ interface HomeSectionSpec {
   autoNote?: string;
   shortcuts?: Shortcut[];
   colors?: boolean;
+  /** Bloc piloté par le diaporama dédié (accueil, activités). */
+  slidesEditor?: boolean;
 }
 
 const PAGE_LINKS = [
@@ -125,59 +127,63 @@ const HOME_SECTIONS: HomeSectionSpec[] = [
     id: 'hero',
     contentSection: 'hero',
     title: 'Héro plein écran',
-    summary: 'Accroche, verset, boutons et photos de fond',
+    summary: 'Diaporama de photos ou vidéos, textes et boutons par écran',
     icon: Home,
+    slidesEditor: true,
     fields: [
-      { key: 'title_line1', label: 'Titre — 1re ligne', type: 'text', default: 'La Conquête' },
-      { key: 'title_line2', label: 'Titre — 2e ligne', type: 'text', default: 'des Âmes' },
+      {
+        key: 'positioning',
+        label: 'Paragraphe de présentation',
+        type: 'textarea',
+        rows: 3,
+        wide: true,
+        default:
+          'Église évangélique à Lubumbashi depuis 2004. Un culte le dimanche, une Parole enseignée sans détour, une équipe pastorale présente.',
+        help: 'Texte affiché sous le titre. Il sert de repli tant qu’une diapositive n’a pas son propre paragraphe.',
+      },
+      { key: 'title_line1', label: 'Titre par défaut — 1re ligne', type: 'text', default: 'La Conquête' },
+      { key: 'title_line2', label: 'Titre par défaut — 2e ligne', type: 'text', default: 'des Âmes' },
       {
         key: 'subtitle',
-        label: 'Ligne de présentation',
+        label: 'Sur-titre par défaut',
         type: 'text',
         default: 'Église Évangélique La Conquête — Lubumbashi, RDC',
         wide: true,
       },
       {
         key: 'bible_verse',
-        label: 'Verset biblique',
+        label: 'Verset par défaut',
         type: 'textarea',
         rows: 2,
         default: 'Psaumes 2:8 — "Demande-moi, et je te donnerai les nations pour héritage"',
         wide: true,
       },
-      { key: 'cta_primary', label: 'Bouton principal — texte', type: 'text', default: 'Rejoindre le culte' },
+      { key: 'cta_primary', label: 'Bouton principal par défaut — texte', type: 'text', default: 'Rejoindre le culte' },
       {
         key: 'cta_primary_link',
-        label: 'Bouton principal — destination',
+        label: 'Bouton principal par défaut — destination',
         type: 'select',
         options: PAGE_LINKS,
         default: 'activities',
       },
-      { key: 'cta_secondary', label: 'Bouton secondaire — texte', type: 'text', default: 'Notre vision' },
+      { key: 'cta_secondary', label: 'Bouton secondaire par défaut — texte', type: 'text', default: 'Notre vision' },
       {
         key: 'cta_secondary_link',
-        label: 'Bouton secondaire — destination',
+        label: 'Bouton secondaire par défaut — destination',
         type: 'select',
         options: PAGE_LINKS,
         default: 'about',
       },
       {
         key: 'bg_image',
-        label: 'Photo de fond (si le diaporama est vide)',
+        label: 'Photo par défaut (première diapositive)',
         type: 'image',
         default: '/church-photo-3.webp',
         wide: true,
       },
-      {
-        key: 'bg_images',
-        label: 'Photos du diaporama',
-        type: 'image_list',
-        help: 'Les photos défilent toutes les 10 secondes. Laissez vide pour garder la photo de fond seule.',
-        wide: true,
-      },
     ],
     autoNote:
-      'Le compte à rebours vers le prochain culte est automatique : il s’appuie sur les horaires officiels des services.',
+      'Le diaporama ci-dessous fait foi : chaque diapositive a sa photo ou sa vidéo, ses textes et ses boutons. Les réglages de la section ne servent que de repli pour les diapositives laissées vides. Le compte à rebours vers le prochain culte reste automatique.',
   },
   {
     id: 'topbar',
@@ -202,7 +208,7 @@ const HOME_SECTIONS: HomeSectionSpec[] = [
       { key: 'email', label: 'Email affiché', type: 'text', default: CHURCH.email },
     ],
     autoNote:
-      'Le compte à rebours et le bouton « EN DIRECT » se programment dans l’onglet Direct & programmation. Le bouton « Don » est toujours présent.',
+      'Le compte à rebours et le bouton « EN DIRECT » se programment dans l’onglet Direct & programmation. Seuls le téléphone, l’email et le texte défilant apparaissent ici.',
     colors: true,
   },
   {
@@ -257,11 +263,25 @@ const HOME_SECTIONS: HomeSectionSpec[] = [
         default: '/church-photo-3.webp',
       },
       {
+        key: 'service_0_cta',
+        label: 'Dimanche — texte du bouton',
+        type: 'text',
+        section: 'services',
+        default: 'Nos programmes',
+      },
+      {
         key: 'service_3_image',
         label: 'Mercredi — enseignement et prière',
         type: 'image',
         section: 'services',
         default: '/bible.webp',
+      },
+      {
+        key: 'service_3_cta',
+        label: 'Mercredi — texte du bouton',
+        type: 'text',
+        section: 'services',
+        default: 'Nos programmes',
       },
       {
         key: 'service_5_image',
@@ -271,11 +291,25 @@ const HOME_SECTIONS: HomeSectionSpec[] = [
         default: '/church-photo-1.webp',
       },
       {
+        key: 'service_5_cta',
+        label: 'Vendredi — texte du bouton',
+        type: 'text',
+        section: 'services',
+        default: 'Nos programmes',
+      },
+      {
         key: 'service_6_image',
         label: 'Samedi — Génération Espoir',
         type: 'image',
         section: 'services',
         default: '/church-photo-2.webp',
+      },
+      {
+        key: 'service_6_cta',
+        label: 'Samedi — texte du bouton',
+        type: 'text',
+        section: 'services',
+        default: 'Nos programmes',
       },
     ],
     autoNote:
@@ -327,7 +361,7 @@ const HOME_SECTIONS: HomeSectionSpec[] = [
     id: 'unique',
     contentSection: 'pastor_word',
     title: 'Mot du pasteur',
-    summary: 'Portrait, lettre pastorale et signature',
+    summary: 'Portrait sans cadre sur lueur, lettre pastorale, liste à filets',
     icon: Users,
     fields: [
       { key: 'label', label: 'Label de section', type: 'text', default: 'Mot du pasteur' },
@@ -365,7 +399,7 @@ const HOME_SECTIONS: HomeSectionSpec[] = [
         label: 'Nom du pasteur',
         type: 'text',
         default: 'Josué Romain Kazadi',
-        help: 'Apparaît sous la citation, posé sur la photo.',
+        help: 'Apparaît en bas de la lettre, au-dessus de la signature.',
       },
       {
         key: 'role',
@@ -377,30 +411,19 @@ const HOME_SECTIONS: HomeSectionSpec[] = [
         key: 'text_align',
         label: 'Alignement des textes',
         type: 'select',
-        default: 'center',
+        default: 'left',
         options: [
-          { value: 'left', label: 'Gauche' },
+          { value: 'left', label: 'Gauche (éditorial)' },
           { value: 'center', label: 'Centré' },
           { value: 'right', label: 'Droite' },
         ],
       },
       {
-        key: 'text_raise',
-        label: 'Remontée du bloc de texte',
-        type: 'range',
-        default: '0',
-        min: 0,
-        max: 180,
-        step: 4,
-        unit: 'px',
-        help: '0 px = posé en bas · 180 px = remonté sur le portrait.',
-      },
-      {
         key: 'portrait_image',
-        label: 'Portrait du pasteur (PNG détouré conseillé)',
+        label: 'Portrait du pasteur (PNG détouré)',
         type: 'image',
         default: '/pasteur-romain-kazadi.webp',
-        help: 'PNG à fond transparent : le pasteur se détache librement, sans cadre. JPG/WebP : la photo est fondue vers le bas.',
+        help: 'Le portrait est posé nu, sans cadre, sur une lueur de marque. PNG ou WebP à fond transparent : les marges vides sont rognées automatiquement. JPG/WebP opaque : les bords se fondent vers le bas.',
         wide: true,
       },
       {
@@ -412,7 +435,7 @@ const HOME_SECTIONS: HomeSectionSpec[] = [
         max: 2,
         step: 0.05,
         unit: '×',
-        help: '1,25 = portrait entier. Au-delà, l’image est agrandie et recadrée dans le bloc.',
+        help: 'Photos opaques : 1,25 = portrait entier, au-delà l’image est agrandie et recadrée. Sans effet sur un PNG détouré, qui s’affiche en entier.',
       },
       {
         key: 'portrait_pos_x',
@@ -441,7 +464,7 @@ const HOME_SECTIONS: HomeSectionSpec[] = [
         label: 'Signature (image PNG)',
         type: 'image',
         default: '',
-        help: 'Facultatif : sans signature, le titre du pasteur s’affiche.',
+        help: 'Facultatif : trait de signature manuscrite affiché sous le nom.',
         wide: true,
       },
       { key: 'signature_scale', label: 'Zoom de la signature', type: 'text', default: '1' },
@@ -458,28 +481,45 @@ const HOME_SECTIONS: HomeSectionSpec[] = [
       },
       {
         key: 'church_line',
-        label: 'Ligne de signature (sans image)',
+        label: 'Ligne d’église',
         type: 'text',
         default: 'Église Évangélique La Conquête',
-        help: 'Affichée à la place de la signature quand aucune image n’est choisie.',
+        help: 'Petite ligne affichée sous la fonction du pasteur.',
       },
       { key: 'vision_label', label: 'Libellé du lien', type: 'text', default: 'Notre vision' },
       {
-        key: 'pos_label',
-        label: 'Position — Label « Mot du pasteur »',
-        type: 'placement',
-        placeDefaults: { x: 0, y: 0, scale: 1 },
-        wide: true,
-        help: 'Chaque bloc se déplace (horizontal, vertical) et se redimensionne indépendamment.',
+        key: 'ghost_word',
+        label: 'Mot fantôme vertical',
+        type: 'text',
+        default: 'Pasteur',
+        help: 'Grand mot en filigrane le long de la colonne de texte (ex. « Pasteur »).',
       },
-      { key: 'pos_title', label: 'Position — Titre', type: 'placement', placeDefaults: { x: 0, y: 0, scale: 1 }, wide: true },
-      { key: 'pos_text1', label: 'Position — Texte principal', type: 'placement', placeDefaults: { x: 0, y: 0, scale: 1 }, wide: true },
-      { key: 'pos_text2', label: 'Position — Texte secondaire', type: 'placement', placeDefaults: { x: 0, y: 0, scale: 1 }, wide: true },
-      { key: 'pos_quote', label: 'Position — Verset', type: 'placement', placeDefaults: { x: 0, y: 0, scale: 1 }, wide: true },
-      { key: 'pos_ref', label: 'Position — Référence biblique', type: 'placement', placeDefaults: { x: 0, y: 0, scale: 1 }, wide: true },
-      { key: 'pos_name', label: 'Position — Nom du pasteur', type: 'placement', placeDefaults: { x: 0, y: 0, scale: 1 }, wide: true },
-      { key: 'pos_role', label: 'Position — Fonction du pasteur', type: 'placement', placeDefaults: { x: 0, y: 0, scale: 1 }, wide: true },
-      { key: 'pos_footer', label: 'Position — Signature & lien', type: 'placement', placeDefaults: { x: 0, y: 0, scale: 1 }, wide: true },
+      {
+        key: 'bg_image',
+        label: 'Image de fond de la section',
+        type: 'image',
+        default: '',
+        wide: true,
+        help: 'Facultatif : photo très discrète (opacité 6 %) derrière les deux colonnes.',
+      },
+      {
+        key: 'pattern_image',
+        label: 'Motif de fond (tuile PNG)',
+        type: 'image',
+        default: '',
+        wide: true,
+        help: 'Facultatif : motif répété derrière le texte. Sans motif, un pointillé graphique est utilisé.',
+      },
+      {
+        key: 'point_1',
+        label: 'Point fort 1',
+        type: 'text',
+        default: '',
+        help: 'Facultatif. La liste à puces disparaît tant que les quatre points sont vides.',
+      },
+      { key: 'point_2', label: 'Point fort 2', type: 'text', default: '' },
+      { key: 'point_3', label: 'Point fort 3', type: 'text', default: '' },
+      { key: 'point_4', label: 'Point fort 4', type: 'text', default: '' },
     ],
   },
   {
@@ -584,27 +624,6 @@ const HOME_SECTIONS: HomeSectionSpec[] = [
       },
     ],
     autoNote: 'Les articles affichés viennent de l’onglet Articles ; les trois plus récents sont mis en avant.',
-    colors: true,
-  },
-  {
-    id: 'quote',
-    contentSection: 'quote',
-    title: 'Verset',
-    summary: 'Citation biblique mise en avant',
-    icon: Quote,
-    fields: [
-      { key: 'heading_label', label: 'Label de section', type: 'text', default: 'Verset' },
-      { key: 'reference', label: 'Référence', type: 'text', default: 'Éphésiens 2:10' },
-      {
-        key: 'text',
-        label: 'Texte du verset',
-        type: 'textarea',
-        rows: 4,
-        wide: true,
-        default:
-          "Car nous sommes son ouvrage, ayant été créés en Jésus-Christ pour de bonnes œuvres, que Dieu a préparées d'avance, afin que nous les pratiquions.",
-      },
-    ],
     colors: true,
   },
   {
@@ -1372,8 +1391,21 @@ export function HomeEditorTab({ onOpenTab }: { onOpenTab?: (tab: AdminTab) => vo
               </div>
             )}
 
+            {activeSpec.slidesEditor && (
+              <div className="mb-8">
+                <HeroSlidesEditor page="home" section="hero" disabled={!isFullAdmin} />
+              </div>
+            )}
+
             {activeSpec.fields && activeSpec.fields.length > 0 ? (
-              <div className="grid gap-5 md:grid-cols-2">{activeSpec.fields.map(renderField)}</div>
+              <div>
+                {activeSpec.slidesEditor && (
+                  <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted/60">
+                    Textes de repli de la section
+                  </p>
+                )}
+                <div className="grid gap-5 md:grid-cols-2">{activeSpec.fields.map(renderField)}</div>
+              </div>
             ) : (
               <div className="rounded-xl border border-dashed border-line px-5 py-8 text-center">
                 <p className="text-sm text-muted/70">Ce bloc n’a pas de texte à saisir.</p>
@@ -1443,7 +1475,11 @@ export function HomeEditorTab({ onOpenTab }: { onOpenTab?: (tab: AdminTab) => vo
 
           <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-bg-elevated/95 px-4 py-3 backdrop-blur sm:px-6">
             <p className="text-[11px] text-muted/60">
-              {dirty ? 'Modifications non enregistrées.' : 'Tout est enregistré.'}
+              {activeSpec.slidesEditor
+                ? 'Le diaporama s’enregistre avec son propre bouton. Celui-ci ne valide que les textes de repli.'
+                : dirty
+                  ? 'Modifications non enregistrées.'
+                  : 'Tout est enregistré.'}
             </p>
             <div className="flex items-center gap-2">
               <button

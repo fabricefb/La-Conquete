@@ -58,14 +58,16 @@ export function PrayerTestimony() {
 
     setSending(true);
     try {
-      await db.submitContactMessage(
-        form.name.trim(),
-        form.phone.trim(),
-        form.email.trim(),
-        null,
-        kind === 'priere' ? 'Demande de prière' : 'Témoignage',
-        form.message.trim(),
-      );
+      const payload = {
+        name: form.name.trim(),
+        content: form.message.trim(),
+        isAnonymous: false,
+      };
+      if (kind === 'priere') {
+        await db.submitPublicPrayerRequest(payload);
+      } else {
+        await db.submitPublicTestimony(payload);
+      }
       setSent(true);
       setForm(EMPTY_FORM);
     } catch (err) {
@@ -132,7 +134,10 @@ export function PrayerTestimony() {
                   Message transmis
                 </h3>
                 <p className="mt-3 max-w-md text-sm leading-relaxed text-muted">
-                  L'équipe pastorale en prend connaissance. Merci de votre confiance.
+                  {kind === 'priere'
+                    ? 'Votre requête est entre les mains de l’équipe pastorale. Après validation, elle sera publiée sur le mur de prière.'
+                    : 'Votre témoignage est entre les mains de l’équipe pastorale. Après validation, il sera publié sur le site et le mur des témoignages.'}
+                  {' '}Merci de votre confiance.
                 </p>
                 <button
                   type="button"
@@ -261,7 +266,7 @@ export function PrayerTestimony() {
                   </button>
                   <p className="max-w-xs text-[11px] leading-relaxed text-muted">
                     {isSupabaseConfigured
-                      ? 'Message visible uniquement par l’équipe habilitée.'
+                      ? 'Votre message est transmis à l’équipe pastorale, puis publié après validation.'
                       : 'Votre message s’ouvrira dans WhatsApp.'}
                   </p>
                 </div>

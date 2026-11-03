@@ -54,10 +54,11 @@ const HOMEPAGE_SECTIONS: SectionConfig[] = [
   { id: 'firstvisit', label: 'Premier dimanche', visible: true, order: 9, config: {} },
   { id: 'explore', label: 'Explorer', visible: true, order: 10, config: { columns: 4, hover_zoom: 110 } },
   { id: 'news', label: 'Actualités', visible: true, order: 11, config: { columns: 3, max_posts: 3 } },
-  { id: 'quote', label: 'Citation biblique', visible: true, order: 12, config: { show: true } },
+  { id: 'verse_day', label: 'Verset du jour', visible: true, order: 12, config: {} },
   { id: 'testimonials', label: 'Témoignages', visible: true, order: 13, config: { auto_play: true, interval: 5 } },
   { id: 'prayer', label: 'Prière & témoignage', visible: true, order: 14, config: {} },
-  { id: 'cta', label: 'Carte & appel à action', visible: true, order: 15, config: { overlay_opacity: 85, show_heart: true } },
+  { id: 'faq', label: 'Questions fréquentes', visible: true, order: 15, config: {} },
+  { id: 'cta', label: 'Carte & appel à action', visible: true, order: 16, config: { overlay_opacity: 85, show_heart: true } },
 ];
 
 function makePageSections(pageId: string): SectionConfig[] {
@@ -149,6 +150,7 @@ const SECTION_ICONS: Record<string, LucideIcon> = {
   topbar: Clock, hero: Sparkles, verses: BookOpen, pillars: Flame,
   unique: Star, explore: Compass, quote: Quote, pastors: Users,
   testimonials: MessageSquare, blog: Newspaper, cta: Heart, map: MapPin,
+  faq: MessageSquare,
   horaires: Calendar, live: Radio, pratiques: Star,
   vision_text: Eye, mission: Compass, valeurs: Heart, psaume: BookOpen,
   histoire: Clock, principal: Users, anciens: Users, diacres: Users,

@@ -8,7 +8,7 @@ import { MonitorPlay, Navigation, Phone, ArrowRight, Globe } from '../lib/icons'
 import { Car, Bus, Baby } from 'lucide-react';
 import type { Page } from '../lib/navigation';
 import { CHURCH } from '../lib/church';
-import { SERVICE_TIMES } from '../lib/services';
+import { useServiceTimes } from '../lib/hooks/useServiceTimes';
 import { db, buildContentMap, getContent, isSupabaseConfigured } from '../lib/supabase';
 
 const PRACTICALS = [
@@ -20,6 +20,7 @@ const PRACTICALS = [
 
 export function CultePage({ onNavigate }: { onNavigate: (page: Page) => void }) {
   const { colorMode, toggleColorMode } = useDynamicTheme();
+  const serviceTimes = useServiceTimes();
   const [cm, setCm] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
 
@@ -74,8 +75,8 @@ export function CultePage({ onNavigate }: { onNavigate: (page: Page) => void }) 
           </div>
 
           <div className="mt-10 grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-4">
-            {SERVICE_TIMES.map(({ day, service, time }, i) => (
-              <div key={day} className={`reveal reveal-delay-${i + 1} bg-bg-card p-6`}>
+            {serviceTimes.map(({ day, service, time }, i) => (
+              <div key={`${day}-${i}`} className={`reveal reveal-delay-${i + 1} bg-bg-card p-6`}>
                 <span className="block h-1 w-10 bg-evangile-600" />
                 <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.24em] text-evangile-600">{day}</p>
                 <h3 className="card-title mt-3">{service}</h3>

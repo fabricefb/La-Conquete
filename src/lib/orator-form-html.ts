@@ -839,7 +839,7 @@ export function generateOratorFormHTML(p: OratorFormParams): string {
     btn.innerHTML = '<span class="spinner"></span> Envoi en cours...';
 
     try {
-      // Determine the primary bible reference (first verse or combined)
+      // Determine the primary bible reference (first verse) and keep all refs
       let bible_book = null, bible_chapter = null, bible_verses = null;
       if (d.verses.length > 0) {
         // Store all verses joined with semicolons in bible_verses
@@ -849,9 +849,10 @@ export function generateOratorFormHTML(p: OratorFormParams): string {
         if (match) {
           bible_book = match[1].trim();
           bible_chapter = match[2];
-          bible_verses = match[3] || '';
+          bible_verses = [match[3] || '', ...d.verses.slice(1)].filter(Boolean).join('; ');
         } else {
           bible_book = firstVerse;
+          bible_verses = d.verses.slice(1).join('; ');
         }
       }
 

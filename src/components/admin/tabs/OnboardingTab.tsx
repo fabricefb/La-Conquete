@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useToast } from '../../../contexts/ToastContext';
-import { Loader2, ClipboardList, User, Phone, Calendar, Building2, FileText } from 'lucide-react';
+import { Loader2, ClipboardList, User, Phone, Calendar, Building2, FileText, Search, X } from 'lucide-react';
 
 interface OnboardingAnswer {
   id: string;
@@ -24,6 +24,10 @@ export function OnboardingTab() {
   const [answers, setAnswers] = useState<OnboardingAnswer[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedAnswer, setSelectedAnswer] = useState<OnboardingAnswer | null>(null);
+  const [search, setSearch] = useState('');
+  const [deptFilter, setDeptFilter] = useState('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
 
   const fetchAnswers = useCallback(async () => {
     setLoading(true);
@@ -67,6 +71,26 @@ export function OnboardingTab() {
 
   useEffect(() => { fetchAnswers(); }, [fetchAnswers]);
 
+  const departments = useMemo(
+    () => [...new Set(answers.map((a) => a.department_name).filter(Boolean) as string[])].sort(),
+    [answers],
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return answers.filter((a) => {
+      const matchSearch = !q || [a.full_name, a.user_email, a.phone, a.department_name, a.motivation]
+        .some((v) => (v || '').toLowerCase().includes(q));
+      const matchDept = deptFilter === 'all' || (a.department_name || '') === deptFilter;
+      const day = (a.created_at || '').slice(0, 10);
+      const matchFrom = !dateFrom || day >= dateFrom;
+      const matchTo = !dateTo || day <= dateTo;
+      return matchSearch && matchDept && matchFrom && matchTo;
+    });
+  }, [answers, search, deptFilter, dateFrom, dateTo]);
+
+  const filtersActive = Boolean(search || dateFrom || dateTo || deptFilter !== 'all');
+
   const formatDate = (d: string) => {
     if (!d) return '—';
     return new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -90,6 +114,45 @@ export function OnboardingTab() {
         </button>
       </div>
 
+      <div className="glass rounded-2xl p-3.5 flex flex-wrap items-end gap-2.5">
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Nom, email, téléphone, motivation…"
+            className="input-surface w-full py-2 pl-9 pr-3 text-xs"
+          />
+        </div>
+        <select
+          value={deptFilter}
+          onChange={(e) => setDeptFilter(e.target.value)}
+          className="input-surface px-2.5 py-2 text-xs"
+        >
+          <option value="all">Tous les départements</option>
+          {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+        </select>
+        <label className="flex items-center gap-1.5 text-[11px] text-muted">
+          Du
+          <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="input-surface px-2 py-1.5 text-xs" />
+        </label>
+        <label className="flex items-center gap-1.5 text-[11px] text-muted">
+          Au
+          <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="input-surface px-2 py-1.5 text-xs" />
+        </label>
+        {filtersActive && (
+          <button
+            type="button"
+            onClick={() => { setSearch(''); setDeptFilter('all'); setDateFrom(''); setDateTo(''); }}
+            className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-2 text-[11px] text-muted transition hover:text-cream"
+          >
+            <X className="h-3 w-3" /> Réinitialiser
+          </button>
+        )}
+        <span className="ml-auto text-[11px] text-muted">{filtered.length} / {answers.length}</span>
+      </div>
+
       {loading ? (
         <div className="glass rounded-2xl p-12 text-center">
           <Loader2 className="mx-auto h-6 w-6 animate-spin text-accent-400" />
@@ -105,7 +168,12 @@ export function OnboardingTab() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* List */}
           <div className="space-y-2 max-h-[70vh] overflow-y-auto lg:col-span-1">
-            {answers.map((a) => (
+            {filtered.length === 0 && (
+              <div className="glass rounded-xl p-6 text-center">
+                <p className="text-xs text-muted">Aucune réponse ne correspond aux filtres.</p>
+              </div>
+            )}
+            {filtered.map((a) => (
               <button
                 key={a.id}
                 onClick={() => setSelectedAnswer(a)}

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
-import { db, buildContentMap, getContent, isSupabaseConfigured } from '../lib/supabase';
+import { db, buildContentMap, buildSettingsMap, getContent, isSupabaseConfigured } from '../lib/supabase';
 import { useReveal } from '../lib/hooks';
-import { CHURCH } from '../lib/church';
+import { CHURCH, churchVisionReference } from '../lib/church';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
 import { SiteHeader } from '../components/SiteHeader';
 import { IconBox } from '../components/IconBox';
@@ -78,6 +78,7 @@ function SectionHead({ eyebrow, title, children }: { eyebrow: string; title: str
 export function AboutPage({ onNavigate }: PageProps) {
   const { colorMode, toggleColorMode } = useDynamicTheme();
   const [contentMap, setContentMap] = useState<Record<string, string>>({});
+  const [settingsMap, setSettingsMap] = useState<Record<string, string>>({});
   const [pastors, setPastors] = useState<Pastor[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -91,12 +92,14 @@ export function AboutPage({ onNavigate }: PageProps) {
         setLoading(false);
         return;
       }
-      const [contents, pastorsData] = await Promise.all([
+      const [contents, pastorsData, settingsRows] = await Promise.all([
         db.getPageContents('about').catch(() => []),
         db.getActivePastors().catch(() => []),
+        db.getSettings().catch(() => []),
       ]);
       if (cancelled) return;
       setContentMap(buildContentMap(contents));
+      setSettingsMap(buildSettingsMap(settingsRows));
       setPastors(pastorsData);
       setLoading(false);
     }
@@ -176,7 +179,7 @@ export function AboutPage({ onNavigate }: PageProps) {
                   {visionText}
                 </p>
                 <p className="mt-6 text-[11px] font-semibold uppercase tracking-[0.24em] text-evangile-600">
-                  {CHURCH.visionReference}
+                  {churchVisionReference(settingsMap)}
                 </p>
               </article>
             </RevealSection>

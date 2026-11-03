@@ -68,3 +68,43 @@ export const GIVING_ACCOUNTS = [
   { label: 'Equity BCDC — USD', value: '16610-00997-08928' },
   { label: 'Equity BCDC — FC', value: '16620-00997-10572' },
 ] as const;
+
+export interface GivingAccount {
+  label: string;
+  value: string;
+}
+
+export const GIVING_ACCOUNTS_SETTING_KEY = 'giving_accounts';
+
+/** Comptes de don pilotés depuis `site_settings`, repli sur la source unique. */
+export function givingAccounts(settingsMap: Record<string, string>): GivingAccount[] {
+  const raw = settingsMap[GIVING_ACCOUNTS_SETTING_KEY];
+  if (!raw || !raw.trim()) return GIVING_ACCOUNTS.map((a) => ({ ...a }));
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return GIVING_ACCOUNTS.map((a) => ({ ...a }));
+
+    const rows = parsed
+      .map((row) => {
+        const label = typeof row?.label === 'string' ? row.label.trim() : '';
+        const value = typeof row?.value === 'string' ? row.value.trim() : '';
+        return label && value ? { label, value } : null;
+      })
+      .filter((row): row is GivingAccount => row !== null);
+
+    return rows.length > 0 ? rows : GIVING_ACCOUNTS.map((a) => ({ ...a }));
+  } catch {
+    return GIVING_ACCOUNTS.map((a) => ({ ...a }));
+  }
+}
+
+/** Devise de l'église (affichée sur Qui sommes-nous et Missions). */
+export function churchVision(settingsMap: Record<string, string>): string {
+  return churchSetting(settingsMap, 'vision', CHURCH.vision);
+}
+
+/** Référence biblique de la devise. */
+export function churchVisionReference(settingsMap: Record<string, string>): string {
+  return churchSetting(settingsMap, 'vision_reference', CHURCH.visionReference);
+}

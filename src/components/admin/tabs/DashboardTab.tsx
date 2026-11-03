@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
+import type { Page } from '../../../lib/navigation';
 import {
   Users, Heart, Building2, Calendar,
   TrendingUp, Clock, ChevronRight, RefreshCw, AlertTriangle,
@@ -42,12 +43,14 @@ interface RecentPrayer {
 // (DashboardData removed — state is stored in separate useState hooks)
 
 // ─── Role labels & colors ─────────────────────────────────────────
+/* Le modèle réel n'a pas de niveau 2 : 1 membre, 3 chef de département,
+   4 bureau pastoral, 5 pasteur principal, 6 admin. */
 const ROLE_MAP: Record<number, { label: string; color: string }> = {
   1: { label: 'Membres', color: 'bg-accent-300' },
-  2: { label: 'Serviteurs', color: 'bg-accent-400' },
-  3: { label: 'Chefs', color: 'bg-accent-500' },
-  4: { label: 'Pasteurs', color: 'bg-[rgb(var(--accent-red-rgb))]' },
-  5: { label: 'Super Admins', color: 'bg-evangile-600' },
+  3: { label: 'Chefs de département', color: 'bg-accent-500' },
+  4: { label: 'Bureau pastoral', color: 'bg-[rgb(var(--accent-red-rgb))]' },
+  5: { label: 'Pasteur principal', color: 'bg-evangile-600' },
+  6: { label: 'Admins', color: 'bg-evangile-800' },
 };
 
 // ─── Skeleton helpers ─────────────────────────────────────────────
@@ -169,20 +172,23 @@ function QuickAction({
 // ─── Props ────────────────────────────────────────────────────────
 interface DashboardTabProps {
   onTabChange?: (tab: AdminTab) => void;
+  onNavigate?: (page: Page) => void;
 }
 
 // ─── Main component ───────────────────────────────────────────────
-export function DashboardTab({ onTabChange }: DashboardTabProps) {
+export function DashboardTab({ onTabChange, onNavigate }: DashboardTabProps) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [roleDistribution, setRoleDistribution] = useState<RoleDistribution[]>([]);
   const [recentMembers, setRecentMembers] = useState<RecentMember[]>([]);
   const [recentPrayers, setRecentPrayers] = useState<RecentPrayer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
     setError(null);
+    setWarning(null);
     try {
       // ── Parallel fetches ──
       const [
@@ -200,18 +206,18 @@ export function DashboardTab({ onTabChange }: DashboardTabProps) {
           .from('user_profiles')
           .select('id', { count: 'exact', head: true })
           .gte('role_level', 1)
-          .eq('is_blocked', false),
+          .or('is_blocked.is.null,is_blocked.eq.false'),
         // New members this month
         supabase
           .from('user_profiles')
           .select('id', { count: 'exact', head: true })
           .gte('role_level', 1)
           .gte('created_at', new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()),
-        // Pending prayer requests
+        // Pending prayer requests (les statuts réels sont français : nouveau, en_priere, repondu)
         supabase
           .from('prayer_requests')
           .select('id', { count: 'exact', head: true })
-          .neq('status', 'answered'),
+          .or('status.is.null,status.not.in.(answered,repondu)'),
         // Departments count
         supabase
           .from('departments')
@@ -226,7 +232,7 @@ export function DashboardTab({ onTabChange }: DashboardTabProps) {
           .from('user_profiles')
           .select('role_level')
           .gte('role_level', 1)
-          .eq('is_blocked', false),
+          .or('is_blocked.is.null,is_blocked.eq.false'),
         // Recent members
         supabase
           .from('user_profiles')
@@ -241,6 +247,27 @@ export function DashboardTab({ onTabChange }: DashboardTabProps) {
           .order('created_at', { ascending: false })
           .limit(5),
       ]);
+
+      /* Supabase ne lève pas d'exception : sans ce contrôle, une requête
+         refusée par la RLS affichait « 0 » comme si la base était vide. */
+      const failures: string[] = [];
+      const noteFailure = (res: { error: { message: string } | null }, label: string) => {
+        if (res.error) failures.push(label);
+      };
+      noteFailure(membersRes, 'membres');
+      noteFailure(newMembersRes, 'nouvelles inscriptions');
+      noteFailure(prayersRes, 'prières');
+      noteFailure(departmentsRes, 'départements');
+      noteFailure(eventsRes, 'événements');
+      noteFailure(roleBreakdownRes, 'répartition des rôles');
+      noteFailure(recentMembersRes, 'derniers inscrits');
+      noteFailure(recentPrayersRes, 'dernières prières');
+      if (failures.length > 0) {
+        setWarning(
+          `Données non chargées : ${failures.join(', ')}. `
+          + `Cause probable : droits d'accès de la base.`,
+        );
+      }
 
       // ── Build stats ──
       const activeMembers = membersRes.count ?? 0;
@@ -292,18 +319,26 @@ export function DashboardTab({ onTabChange }: DashboardTabProps) {
 
   const statusLabel = (s: string) => {
     switch (s) {
-      case 'received': return 'Reçue';
-      case 'praying': return 'En prière';
-      case 'answered': return 'Exaucée';
+      case 'received':
+      case 'nouveau': return 'Reçue';
+      case 'praying':
+      case 'en_priere': return 'En prière';
+      case 'answered':
+      case 'repondu': return 'Exaucée';
+      case 'suivi_pastoral': return 'Suivi pastoral';
       default: return s;
     }
   };
 
   const statusColor = (s: string) => {
     switch (s) {
-      case 'received': return 'border-accent-400/40 text-accent-400';
-      case 'praying': return 'border-evangile-600/60 text-[rgb(var(--accent-red-rgb))]';
-      case 'answered': return 'border-emerald-500/40 text-emerald-400';
+      case 'received':
+      case 'nouveau': return 'border-accent-400/40 text-accent-400';
+      case 'praying':
+      case 'en_priere': return 'border-evangile-600/60 text-[rgb(var(--accent-red-rgb))]';
+      case 'answered':
+      case 'repondu': return 'border-emerald-500/40 text-emerald-400';
+      case 'suivi_pastoral': return 'border-amber-500/40 text-amber-400';
       default: return 'border-line text-muted';
     }
   };
@@ -371,6 +406,13 @@ export function DashboardTab({ onTabChange }: DashboardTabProps) {
           Actualiser
         </button>
       </div>
+
+      {warning && (
+        <div className="flex items-start gap-3 border border-amber-500/30 bg-amber-500/[0.06] px-4 py-3">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+          <p className="text-[12px] leading-5 text-amber-200/90">{warning}</p>
+        </div>
+      )}
 
       {/* ─── Stats grid ─── */}
       {loading && !stats ? (
@@ -453,7 +495,7 @@ export function DashboardTab({ onTabChange }: DashboardTabProps) {
               icon={Heart}
               label="Prier pour les demandes"
               desc="Voir et suivre les prières"
-              onClick={() => onTabChange?.('pipeline')}
+              onClick={() => onNavigate?.('communication')}
             />
             <QuickAction
               icon={MessageSquare}

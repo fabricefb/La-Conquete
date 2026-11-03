@@ -1,5 +1,6 @@
 import { CHURCH } from '../../lib/church';
-import { SERVICE_TIMES } from '../../lib/services';
+import { useScrollProgress } from '../../lib/hooks';
+import { useServiceTimes } from '../../lib/hooks/useServiceTimes';
 import { imageSrcSet } from '../../lib/images';
 import type { Page } from '../../lib/navigation';
 import {
@@ -32,9 +33,13 @@ export function FirstVisit({
   onNavigate: (page: Page) => void;
   image?: string;
 }) {
+  const serviceTimes = useServiceTimes();
+  const sectionRef = useScrollProgress<HTMLElement>('--firstvisit-p');
+
   return (
     <section
       id="premier-dimanche"
+      ref={sectionRef}
       aria-label="Votre premier dimanche"
       className="scroll-mt-24 border-y border-line bg-bg-card py-16 md:py-24"
     >
@@ -46,7 +51,7 @@ export function FirstVisit({
               srcSet={imageSrcSet(image)}
               sizes="(min-width: 1024px) 50vw, 100vw"
               alt="Assemblée de l'Église Évangélique La Conquête à Lubumbashi"
-              className="photo-claro-strong absolute inset-0 h-full w-full object-cover"
+              className="firstvisit-photo photo-claro-strong absolute inset-0 h-full w-full object-cover"
               loading="lazy"
               decoding="async"
             />
@@ -85,7 +90,7 @@ export function FirstVisit({
             </p>
 
             <div className="mt-8 border-t border-line">
-              {SERVICE_TIMES.map((service, index) => (
+              {serviceTimes.map((service, index) => (
                 <div
                   key={`${service.weekday}-${service.start}`}
                   className="flex gap-3 border-b border-line py-4 sm:gap-4"

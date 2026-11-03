@@ -1,16 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 
 /**
- * Charge les réglages d'animation depuis site_settings (clé 'animation_settings')
- * et applique les CSS variables + classes sur le document.
- *
- * Ce provider est utilisé côté public pour que les animations
- * configurées dans l'admin soient effectives sur le site.
+ * Applique sur le site public les réglages enregistrés dans
+ * site_settings.animation_settings (onglet Animations du back-office).
+ * Passe par la façade `supabase` pour fonctionner aussi en mode local.
  */
-export function AnimationProvider({ children }: { children: React.ReactNode }) {
-  const [ready, setReady] = useState(false);
+export function applyAnimationSettings(s: Record<string, unknown>) {
+  const root = document.documentElement;
 
+  if (typeof s.revealDuration === 'number') root.style.setProperty('--anim-reveal-duration', `${s.revealDuration}s`);
+  if (typeof s.hoverDuration === 'number') root.style.setProperty('--anim-hover-duration', `${s.hoverDuration}s`);
+  if (typeof s.pageTransition === 'number') root.style.setProperty('--anim-page-duration', `${s.pageTransition}s`);
+  if (typeof s.marqueeDuration === 'number') root.style.setProperty('--anim-marquee-duration', `${s.marqueeDuration}s`);
+  if (typeof s.revealEasing === 'string' && s.revealEasing) root.style.setProperty('--anim-reveal-ease', s.revealEasing);
+  if (typeof s.hoverEasing === 'string' && s.hoverEasing) root.style.setProperty('--anim-hover-ease', s.hoverEasing);
+
+  root.classList.toggle('anim-no-reveal', s.scrollReveal === false);
+  root.classList.toggle('anim-no-hover', s.hoverEffects === false);
+}
+
+export function AnimationProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
 
@@ -22,47 +32,22 @@ export function AnimationProvider({ children }: { children: React.ReactNode }) {
           .eq('key', 'animation_settings')
           .maybeSingle();
 
-        if (cancelled || !data?.value) {
-          setReady(true);
-          return;
-        }
+        if (cancelled || !data?.value) return;
 
-        const s = typeof data.value === 'string'
+        const parsed = typeof data.value === 'string'
           ? JSON.parse(data.value)
           : data.value;
 
-        if (cancelled) return;
-
-        const root = document.documentElement;
-
-        // Durées et easings → CSS variables
-        if (s.revealDuration) root.style.setProperty('--anim-reveal-duration', `${s.revealDuration}s`);
-        if (s.hoverDuration) root.style.setProperty('--anim-hover-duration', `${s.hoverDuration}s`);
-        if (s.revealEasing) root.style.setProperty('--anim-reveal-ease', s.revealEasing);
-        if (s.hoverEasing) root.style.setProperty('--anim-hover-ease', s.hoverEasing);
-        if (s.marqueeDuration) root.style.setProperty('--anim-marquee-duration', `${s.marqueeDuration}s`);
-
-        // Toggles → classes sur <html>
-        if (s.scrollReveal === false) root.classList.add('anim-no-reveal');
-        else root.classList.remove('anim-no-reveal');
-
-        if (s.hoverEffects === false) root.classList.add('anim-no-hover');
-        else root.classList.remove('anim-no-hover');
-
-        if (s.parallax === true) root.classList.add('anim-parallax-active');
-        else root.classList.remove('anim-parallax-active');
+        if (cancelled || !parsed) return;
+        applyAnimationSettings(parsed as Record<string, unknown>);
       } catch {
-        // Silently fail — site works with defaults
-      } finally {
-        if (!cancelled) setReady(true);
+        // Le site reste utilisable avec les valeurs par défaut.
       }
     }
 
-    load();
+    void load();
     return () => { cancelled = true; };
   }, []);
 
-  // Retardement du rendu des enfants pour éviter les flash d'animations
-  // pendant le chargement des réglages
   return <>{children}</>;
 }

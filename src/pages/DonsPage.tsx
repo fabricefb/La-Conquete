@@ -7,7 +7,7 @@ import { MobileNav } from '../components/MobileNav';
 import { UniversalHero } from '../components/UniversalHero';
 import { MessageCircle, BookOpen, Users, Shield, Check, Copy, ArrowRight } from '../lib/icons';
 import type { Page } from '../lib/navigation';
-import { CHURCH, GIVING_ACCOUNTS, churchSetting } from '../lib/church';
+import { CHURCH, churchSetting, givingAccounts } from '../lib/church';
 
 interface DonsPageProps {
   onNavigate: (page: Page) => void;
@@ -39,6 +39,9 @@ export function DonsPage({ onNavigate }: DonsPageProps) {
   }, []);
 
   const churchPhone = churchSetting(settings, 'church_phone', CHURCH.phone.display);
+  const churchPhoneHref = `tel:${churchPhone.replace(/[^+\d]/g, '')}`;
+  const churchEmail = churchSetting(settings, 'email', CHURCH.email);
+  const accounts = givingAccounts(settings);
   const whatsappNumber = settings['whatsapp'] || CHURCH.phone.href.replace(/\D/g, '');
   const isCustom = selectedAmount === 'Autre';
   const chosenAmount = isCustom ? customAmount.trim() : selectedAmount;
@@ -188,9 +191,9 @@ export function DonsPage({ onNavigate }: DonsPageProps) {
           <div className="rule-accent mt-6" />
 
           <div className="mt-8 border border-line bg-bg">
-            {GIVING_ACCOUNTS.map((account, i) => (
+            {accounts.map((account, i) => (
               <div
-                key={account.label}
+                key={`${account.label}-${i}`}
                 className={`flex flex-col gap-3 px-5 py-5 sm:flex-row sm:items-center sm:justify-between ${
                   i > 0 ? 'border-t border-line' : ''
                 }`}
@@ -212,12 +215,12 @@ export function DonsPage({ onNavigate }: DonsPageProps) {
 
           <p className="mt-5 text-sm leading-relaxed text-muted">
             Une question sur votre don ? Appelez le{' '}
-            <a href={CHURCH.phone.href} className="font-semibold text-cream underline decoration-evangile-600 decoration-2 underline-offset-4">
+            <a href={churchPhoneHref} className="font-semibold text-cream underline decoration-evangile-600 decoration-2 underline-offset-4">
               {churchPhone}
             </a>{' '}
             ou écrivez à{' '}
-            <a href={`mailto:${CHURCH.email}`} className="font-semibold text-cream underline decoration-evangile-600 decoration-2 underline-offset-4">
-              {CHURCH.email}
+            <a href={`mailto:${churchEmail}`} className="font-semibold text-cream underline decoration-evangile-600 decoration-2 underline-offset-4">
+              {churchEmail}
             </a>.
           </p>
         </div>

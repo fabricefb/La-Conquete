@@ -11,6 +11,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { db, supabase } from '../../lib/supabase';
+import { phoneAlreadyUsed, phoneKey } from '../../lib/phone';
 import {
   Users,
   Sparkles,
@@ -87,6 +88,16 @@ export function OnboardingFlow() {
   const handleSubmit = useCallback(async () => {
     setSubmitting(true);
     try {
+      // Connexion Google/Facebook : le numéro saisi ici doit respecter la
+      // règle « un numéro = un compte », comme à l'inscription classique.
+      const enteredPhone = phone.trim();
+      if (phoneKey(enteredPhone) !== phoneKey(profile?.phone?.trim() || '')) {
+        if (await phoneAlreadyUsed(enteredPhone)) {
+          addToast('Ce numéro est déjà rattaché à un compte. Utilisez un autre numéro ou contactez le secrétariat.', 'error');
+          return;
+        }
+      }
+
       if (firstName.trim()) {
         await db.updateProfile({
           full_name: firstName.trim(),
@@ -156,6 +167,7 @@ export function OnboardingFlow() {
     isConfidential,
     addToast,
     user?.id,
+    profile?.phone,
   ]);
 
   const handleFinish = useCallback(async () => {

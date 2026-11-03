@@ -52,6 +52,9 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
   const [bibleBook, setBibleBook] = useState('');
   const [bibleChapter, setBibleChapter] = useState('');
   const [bibleVerses, setBibleVerses] = useState('');
+  /* Deux références supplémentaires : un message s'appuie rarement sur un
+     seul verset. Elles sont enregistrées avec la première, séparées par « ; ». */
+  const [extraVerses, setExtraVerses] = useState<string[]>(['', '']);
   const [summary, setSummary] = useState('');
   const [remarks, setRemarks] = useState('');
   const [points, setPoints] = useState<typeof ORATOR_POINT_FIELDS[]>([{ ...ORATOR_POINT_FIELDS }]);
@@ -80,7 +83,10 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
       message += `*Orateur:* ${oratorName || '-'}\n`;
       message += `*Thème:* ${theme || '-'}\n`;
       if (subTheme) message += `*Sous-thème:* ${subTheme}\n`;
-      if (bibleBook) message += `*Verset:* ${bibleBook} ${bibleChapter || ''}:${bibleVerses || ''}\n`;
+      if (bibleBook) {
+        const refs = [bibleVerses, ...extraVerses].map((v) => v.trim()).filter(Boolean).join(', ');
+        message += `*Verset(s):* ${bibleBook} ${bibleChapter || ''}${refs ? `:${refs}` : ''}\n`;
+      }
       if (points.some(p => p.title.trim())) {
         message += `\n*Points du message:*\n`;
         points.filter(p => p.title.trim()).forEach((p, i) => {
@@ -163,7 +169,9 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
           setSubTheme(formData.sub_theme || '');
           setBibleBook(formData.bible_book || '');
           setBibleChapter(formData.bible_chapter || '');
-          setBibleVerses(formData.bible_verses || '');
+          const verseParts = ((formData.bible_verses || '') as string).split(';').map((v: string) => v.trim());
+          setBibleVerses(verseParts[0] || '');
+          setExtraVerses([verseParts[1] || '', verseParts[2] || '']);
           setSummary(formData.summary || '');
           setRemarks(formData.remarks || '');
 
@@ -269,6 +277,10 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
     setError(null);
     try {
       let formId = existingForm?.id;
+      const allVerses = [bibleVerses, ...extraVerses]
+        .map((v) => v.trim())
+        .filter(Boolean)
+        .join('; ');
 
       // Upsert orator form
       const { data: formData, error: formErr } = await supabase
@@ -281,7 +293,7 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
           sub_theme: subTheme.trim() || null,
           bible_book: bibleBook || null,
           bible_chapter: bibleChapter || null,
-          bible_verses: bibleVerses || null,
+          bible_verses: allVerses || null,
           summary: summary.trim() || null,
           remarks: remarks.trim() || null,
           status: 'submitted',
@@ -559,27 +571,43 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
           className="input-surface w-full rounded-xl px-4 py-3 text-sm text-cream placeholder:text-muted/50" />
       </div>
 
-      {/* Bible verse */}
+      {/* Bible verses */}
       <div>
         <label className="text-sm font-medium text-cream block mb-1.5 flex items-center gap-2">
-          <BookOpen className="h-4 w-4" /> Verset biblique
+          <BookOpen className="h-4 w-4" /> Versets bibliques <span className="text-xs font-normal text-muted">(jusqu'à 3)</span>
         </label>
-        <div className="grid grid-cols-6 gap-2">
-          <div className="col-span-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
+          <div className="col-span-2 sm:col-span-3">
             <select value={bibleBook} onChange={e => setBibleBook(e.target.value)}
               className="input-surface w-full rounded-xl px-3 py-3 text-sm text-cream">
               <option value="">Livre…</option>
               {BIBLE_BOOKS.map(b => <option key={b} value={b}>{b}</option>)}
             </select>
           </div>
-          <div className="col-span-1.5">
+          <div className="sm:col-span-1">
             <input type="text" value={bibleChapter} onChange={e => setBibleChapter(e.target.value)}
               placeholder="Chap." className="input-surface w-full rounded-xl px-3 py-3 text-sm text-cream placeholder:text-muted/50" />
           </div>
-          <div className="col-span-1.5">
+          <div className="sm:col-span-2">
             <input type="text" value={bibleVerses} onChange={e => setBibleVerses(e.target.value)}
               placeholder="Verset" className="input-surface w-full rounded-xl px-3 py-3 text-sm text-cream placeholder:text-muted/50" />
           </div>
+        </div>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {extraVerses.map((v, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-400/10 text-xs font-semibold text-accent-400">
+                {i + 2}
+              </span>
+              <input
+                type="text"
+                value={v}
+                onChange={(e) => setExtraVerses(extraVerses.map((x, j) => (j === i ? e.target.value : x)))}
+                placeholder={`Référence complète (ex. Jean 3:${17 + i})`}
+                className="input-surface w-full rounded-xl px-3 py-2.5 text-sm text-cream placeholder:text-muted/50"
+              />
+            </div>
+          ))}
         </div>
       </div>
 
@@ -764,8 +792,13 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
             )}
             {bibleBook && (
               <div>
-                <label className="text-xs text-muted block mb-1">Verset biblique</label>
-                <p className="text-sm text-cream/80">{bibleBook} {bibleChapter || ''}:{bibleVerses || ''}</p>
+                <label className="text-xs text-muted block mb-1">Versets bibliques</label>
+                <p className="text-sm text-cream/80">
+                  {bibleBook} {bibleChapter || ''}
+                  {[bibleVerses, ...extraVerses].map((v) => v.trim()).filter(Boolean).length > 0
+                    ? `:${[bibleVerses, ...extraVerses].map((v) => v.trim()).filter(Boolean).join(', ')}`
+                    : ''}
+                </p>
               </div>
             )}
           </div>

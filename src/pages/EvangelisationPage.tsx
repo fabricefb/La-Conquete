@@ -1,10 +1,11 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
+import { useAuth } from '../contexts/AuthContext';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { MobileNav } from '../components/MobileNav';
 import { useReveal } from '../lib/hooks';
-import { db, buildContentMap, getContent } from '../lib/supabase';
+import { db, supabase, buildContentMap, getContent } from '../lib/supabase';
 import { Heart, Globe, Users, TrendingUp, ArrowRight, MapPin, Phone, Mail, HandHeart, BookOpen, CheckCircle, Star } from '../lib/icons';
 
 /* ─── Animated counter hook ──────────────────────────────────── */
@@ -75,14 +76,22 @@ function WorkflowCard({ step, icon: Icon, title, desc }: { step: number; icon: t
 }
 
 /* ─── Main page ──────────────────────────────────────────────── */
-export function EvangelisationPage({ onNavigate }: { onNavigate: (page: any) => void }) {
+export function EvangelisationPage({ onNavigate, openAuth }: { onNavigate: (page: any) => void; openAuth?: (view?: 'login' | 'signup') => void }) {
   const { colorMode, toggleColorMode } = useDynamicTheme();
+  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [content, setContent] = useState<Record<string, string>>({});
+  const [stats, setStats] = useState<{ outings: number; contacts: number; integrated: number } | null>(null);
 
   const heroReveal = useReveal<HTMLDivElement>();
   const missionReveal = useReveal<HTMLDivElement>();
   const ctaReveal = useReveal<HTMLDivElement>();
+
+  const joinTeam = () => {
+    if (user) onNavigate('dashboard');
+    else if (openAuth) openAuth('signup');
+    else onNavigate('contact');
+  };
 
   const loadContent = useCallback(async () => {
     try {
@@ -97,13 +106,32 @@ export function EvangelisationPage({ onNavigate }: { onNavigate: (page: any) => 
 
   useEffect(() => { loadContent(); }, [loadContent]);
 
+  /* Chiffres réels uniquement : agrégats calculés côté base.
+     Tant qu'aucune sortie ni contact n'est saisi, la bande disparaît. */
+  useEffect(() => {
+    supabase.rpc('evangelism_public_stats').then(({ data, error }) => {
+      if (error || !data) return;
+      const row = (Array.isArray(data) ? data[0] : data) as
+        | { outings?: number; contacts?: number; integrated?: number }
+        | null;
+      if (!row) return;
+      setStats({
+        outings: Number(row.outings ?? 0),
+        contacts: Number(row.contacts ?? 0),
+        integrated: Number(row.integrated ?? 0),
+      });
+    });
+  }, []);
+
+  const hasStats = !!stats && stats.outings + stats.contacts + stats.integrated > 0;
+
   if (loading) return <Skeleton />;
 
   // CMS-powered text with French defaults
   const heroTitle = getContent(content, 'evangelisation', 'hero_title', 'Allez dans le monde entier et prêchez la Bonne Nouvelle');
   const heroSubtitle = getContent(content, 'evangelisation', 'hero_subtitle', 'L\'évangélisation est au cœur de notre mission. Chaque âme compte, chaque vie a une destinée en Dieu.');
   const missionTitle = getContent(content, 'evangelisation', 'mission_title', 'Notre Mission');
-  const missionText = getContent(content, 'evangelisation', 'mission_text', 'Nous sommes appelés à être des ambassadeurs du Christ, porteurs d\'une message d\'espérance et de transformation. Notre département d\'évangélisation organise des sorties régulières dans les quartiers, les marchés et les espaces publics pour partager l\'amour de Dieu avec ceux qui ne le connaissent pas encore.');
+  const missionText = getContent(content, 'evangelisation', 'mission_text', 'Nous sommes appelés à être des ambassadeurs du Christ, porteurs d\'une message d\'espérance et de transformation. Notre département d\'évangélisation organise des sorties dans les quartiers, les marchés et les espaces publics pour partager l\'amour de Dieu avec ceux qui ne le connaissent pas encore.');
   const participateTitle = getContent(content, 'evangelisation', 'participate_title', 'Comment participer');
   const participateText = getContent(content, 'evangelisation', 'participate_text', 'Chaque membre de l\'église est un évangéliste en puissance. Rejoignez notre équipe d\'évangélisation et participez activement à la conquête des âmes pour le Royaume de Dieu.');
   const heroImage = getContent(content, 'evangelisation', 'hero_image', '/church-photo-1.webp');
@@ -141,7 +169,7 @@ export function EvangelisationPage({ onNavigate }: { onNavigate: (page: any) => 
             {heroSubtitle}
           </p>
           <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-            <button onClick={() => onNavigate('contact')} className="btn-primary">
+            <button onClick={joinTeam} className="btn-primary">
               Rejoindre l'équipe <ArrowRight className="h-4 w-4" />
             </button>
             <button onClick={() => onNavigate('about')} className="btn-ghost">
@@ -158,18 +186,20 @@ export function EvangelisationPage({ onNavigate }: { onNavigate: (page: any) => 
         </div>
       </section>
 
-      {/* ═══ ANIMATED STATS ═══ */}
-      <section className="relative z-10 -mt-20 px-4">
-        <div className="mx-auto max-w-5xl">
-          <div className="glass-card rounded-2xl border border-white/10 p-2 sm:p-4">
-            <div className="grid gap-4 sm:grid-cols-3">
-              <StatCard icon={MapPin} value={156} label="Sorties d'évangélisation" visible={heroReveal.visible} />
-              <StatCard icon={Users} value={2340} label="Contacts établis" visible={heroReveal.visible} />
-              <StatCard icon={CheckCircle} value={487} label="Nouvelles âmes intégrées" visible={heroReveal.visible} />
+      {/* ═══ CHIFFRES RÉELS (masqués tant qu'il n'y a aucune donnée) ═══ */}
+      {hasStats && (
+        <section className="relative z-10 -mt-20 px-4">
+          <div className="mx-auto max-w-5xl">
+            <div className="glass-card rounded-2xl border border-white/10 p-2 sm:p-4">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <StatCard icon={MapPin} value={stats!.outings} label="Sorties d'évangélisation" visible={heroReveal.visible} />
+                <StatCard icon={Users} value={stats!.contacts} label="Contacts établis" visible={heroReveal.visible} />
+                <StatCard icon={CheckCircle} value={stats!.integrated} label="Nouvelles âmes intégrées" visible={heroReveal.visible} />
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* ═══ NOTRE MISSION ═══ */}
       <section className="py-24 lg:py-32 px-4">
@@ -193,7 +223,7 @@ export function EvangelisationPage({ onNavigate }: { onNavigate: (page: any) => 
               step={1}
               icon={Globe}
               title="Sortie sur le terrain"
-              desc="Nous organisons des sorties hebdomadaires dans les quartiers et marchés pour aller à la rencontre des personnes."
+              desc="Nous organisons des sorties dans les quartiers et marchés pour aller à la rencontre des personnes."
             />
             <WorkflowCard
               step={2}

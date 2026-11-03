@@ -117,7 +117,7 @@ const NAV_ITEMS: NavItem[] = [
           items: [
             { label: 'Tous les ministères', page: 'ministeres', icon: Building2 },
             { label: 'Louange & Adoration', page: 'ministeres', icon: Music },
-            { label: 'Évangélisation', page: 'ministeres', icon: Users },
+            { label: 'Évangélisation', page: 'evangelisation', icon: Users },
             { label: 'Diaconie', page: 'ministeres', icon: HandHeart },
           ],
         },

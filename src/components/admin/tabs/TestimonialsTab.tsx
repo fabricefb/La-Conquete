@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import { supabase } from '../../../lib/supabase';
+import { supabase, lenientInsert } from '../../../lib/supabase';
 import { useToast } from '../../../contexts/ToastContext';
 import { useAdminAccess } from '../../../contexts/AdminAccessContext';
 import { useAuth } from '../../../contexts/AuthContext';
-import { Plus, Trash2, Save, X, Edit3, Loader2, CheckCircle2, XCircle, Clock, Eye, EyeOff, Filter, MessageSquare, Star } from 'lucide-react';
+import { Plus, Trash2, Save, X, Edit3, Loader2, CheckCircle2, XCircle, Clock, Eye, EyeOff, Filter, MessageSquare, Star, Search, Archive, ArchiveRestore, User } from 'lucide-react';
+import { isBeyondPublicWindow, PUBLIC_ARCHIVE_MONTHS } from '../../../lib/archive';
 import ImageUpload from '../ImageUpload';
 
 // ---------------------------------------------------------------------------
@@ -27,6 +28,8 @@ interface Testimonial {
   reviewer_notes: string | null;
   created_at: string;
   updated_at: string;
+  /* Lien vers la copie publique d'un témoignage membre validé (migration 35). */
+  member_testimony_id?: string | null;
 }
 
 type TestimonialStatus = 'pending' | 'approved' | 'rejected' | 'published';
@@ -80,6 +83,10 @@ export function TestimonialsTab() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [search, setSearch] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [archiveFilter, setArchiveFilter] = useState<'active' | 'archived' | 'all'>('active');
   const [reviewModal, setReviewModal] = useState<{ item: Testimonial; action: 'approve' | 'reject' } | null>(null);
   const [reviewNotes, setReviewNotes] = useState('');
   const [adminComment, setAdminComment] = useState('');
@@ -96,7 +103,8 @@ export function TestimonialsTab() {
     if (error) {
       addToast('Erreur lors du chargement des témoignages', 'error');
     } else {
-      // Map admin testimonials
+      // Map admin testimonials — on masque les copies publiques des témoignages
+      // membres (member_testimony_id) : la fiche membre fait foi.
       const adminItems = (adminData as any[])?.map(t => ({
         ...t,
         status: t.status || 'published',
@@ -107,7 +115,7 @@ export function TestimonialsTab() {
         reviewed_at: t.reviewed_at || null,
         reviewer_notes: t.reviewer_notes || null,
         _source: 'admin' as const,
-      })) ?? [];
+      })).filter(t => !t.member_testimony_id) ?? [];
 
       // Map member-submitted testimonials
       const memberItems = (memberData as any[])?.map(t => ({
@@ -162,8 +170,39 @@ export function TestimonialsTab() {
 
   // ---- Filtered list -------------------------------------------------------
 
-  const filtered = filterStatus === 'all' ? items : items.filter(t => t.status === filterStatus);
+  const archivedOf = (t: Testimonial) => !t.is_active || isBeyondPublicWindow(t.created_at);
+
+  const filtered = items.filter((t) => {
+    const matchStatus = filterStatus === 'all' || t.status === filterStatus;
+    const matchArchive = archiveFilter === 'all'
+      || (archiveFilter === 'archived' ? archivedOf(t) : !archivedOf(t));
+    const q = search.trim().toLowerCase();
+    const matchSearch = !q || [t.author_name, t.author_title, t.content]
+      .some((v) => (v || '').toLowerCase().includes(q));
+    const day = (t.created_at || '').slice(0, 10);
+    const matchFrom = !dateFrom || day >= dateFrom;
+    const matchTo = !dateTo || day <= dateTo;
+    return matchStatus && matchArchive && matchSearch && matchFrom && matchTo;
+  });
   const pendingCount = items.filter(t => t.status === 'pending').length;
+  const archivedCount = items.filter(archivedOf).length;
+
+  const handleToggleArchive = async (item: Testimonial) => {
+    if ((item as any)._source === 'member') {
+      addToast('Ce témoignage provient de l’espace membre : modifiez son statut depuis la fiche.', 'info');
+      return;
+    }
+    const { error } = await supabase
+      .from('testimonials')
+      .update({ is_active: !item.is_active })
+      .eq('id', item.id);
+    if (error) {
+      addToast('Erreur lors de l’archivage', 'error');
+      return;
+    }
+    addToast(item.is_active ? 'Témoignage archivé' : 'Témoignage rétabli', 'success');
+    fetchItems();
+  };
 
   // ---- CRUD ---------------------------------------------------------------
 
@@ -258,6 +297,33 @@ export function TestimonialsTab() {
       }
       const { error } = await supabase.from(table).update(updateData).eq('id', reviewModal.item.id);
       if (error) throw error;
+      /* Validation d'un témoignage membre → copie publique sur le site
+         (page d'accueil). Rejet → la copie éventuelle est supprimée. */
+      if (table === 'member_testimonies') {
+        const item = reviewModal.item;
+        if (newStatus === 'published') {
+          const { error: copyError } = await lenientInsert('testimonials', {
+            author_name: item.is_anonymous ? 'Anonyme' : (item.author_name || 'Membre'),
+            author_title: null,
+            content: item.content,
+            photo_url: null,
+            sort_order: 0,
+            is_active: true,
+            author_id: null,
+            status: 'published',
+            category: item.category || 'general',
+            is_anonymous: item.is_anonymous || false,
+            published_at: new Date().toISOString(),
+            member_testimony_id: item.id,
+          });
+          if (copyError) {
+            console.warn('[Testimonials] copie publique impossible:', copyError);
+            addToast('Publié sur le mur. Copie sur le site impossible (migration 35 requise).', 'info');
+          }
+        } else {
+          await supabase.from('testimonials').delete().eq('member_testimony_id', item.id);
+        }
+      }
       addToast(newStatus === 'published' ? 'Témoignage publié' : 'Témoignage rejeté', 'success');
       setReviewModal(null);
       setReviewNotes('');
@@ -403,6 +469,59 @@ export function TestimonialsTab() {
         })}
       </div>
 
+      <div className="glass rounded-2xl p-3.5 flex flex-wrap items-end gap-2.5">
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Auteur ou contenu du témoignage…"
+            className="input-surface w-full py-2 pl-9 pr-3 text-xs"
+          />
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {([
+            { key: 'active', label: 'Visibles' },
+            { key: 'archived', label: `Archivés (${archivedCount})` },
+            { key: 'all', label: 'Tous' },
+          ] as const).map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setArchiveFilter(f.key)}
+              className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition ${
+                archiveFilter === f.key ? 'bg-accent-400/20 text-accent-400' : 'bg-white/5 text-muted hover:text-cream'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <label className="flex items-center gap-1.5 text-[11px] text-muted">
+          Du
+          <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="input-surface px-2 py-1.5 text-xs" />
+        </label>
+        <label className="flex items-center gap-1.5 text-[11px] text-muted">
+          Au
+          <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="input-surface px-2 py-1.5 text-xs" />
+        </label>
+        {(search || dateFrom || dateTo || archiveFilter !== 'active') && (
+          <button
+            type="button"
+            onClick={() => { setSearch(''); setDateFrom(''); setDateTo(''); setArchiveFilter('active'); }}
+            className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-2 text-[11px] text-muted transition hover:text-cream"
+          >
+            <X className="h-3 w-3" /> Réinitialiser
+          </button>
+        )}
+        <span className="ml-auto text-[11px] text-muted">{filtered.length} / {items.length}</span>
+      </div>
+      <p className="text-[11px] text-muted/70">
+        Les témoignages de plus de {PUBLIC_ARCHIVE_MONTHS} mois ne s’affichent plus sur le site ;
+        ils restent consultables ici avec les filtres de date.
+      </p>
+
       {loading ? (
         <div className="glass rounded-2xl p-12 text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin text-accent-400" /></div>
       ) : filtered.length === 0 ? (
@@ -436,12 +555,27 @@ export function TestimonialsTab() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <h3 className="text-sm font-semibold text-cream">{item.is_anonymous ? 'Anonyme' : item.author_name}</h3>
                           {item.author_title && <p className="text-xs text-muted">{item.author_title}</p>}
+                          {(item as any)._source === 'member' && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold text-violet-300" title="Soumis par un membre via le dashboard">
+                              <User className="h-3 w-3" /> Membre
+                            </span>
+                          )}
                           <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${cfg.color}`}>
                             <StatusIcon className="h-3 w-3" /> {cfg.label}
                           </span>
                           {item.category !== 'general' && (
                             <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-muted">
                               {CATEGORIES.find(c => c.value === item.category)?.label || item.category}
+                            </span>
+                          )}
+                          {!item.is_active && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-500/20 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
+                              <Archive className="h-3 w-3" /> Archivé
+                            </span>
+                          )}
+                          {item.is_active && isBeyondPublicWindow(item.created_at) && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-500/15 px-2 py-0.5 text-[10px] font-semibold text-slate-300" title={`Plus de ${PUBLIC_ARCHIVE_MONTHS} mois : retiré de la page d’accueil`}>
+                              <Clock className="h-3 w-3" /> Ancien
                             </span>
                           )}
                         </div>
@@ -462,6 +596,15 @@ export function TestimonialsTab() {
                         )}
                         {isFullAdmin && (
                           <>
+                            {(item as any)._source !== 'member' && (
+                              <button
+                                onClick={() => handleToggleArchive(item)}
+                                title={item.is_active ? 'Archiver (retirer du site)' : 'Rétablir sur le site'}
+                                className="flex h-9 w-9 items-center justify-center rounded-xl border border-line text-muted hover:border-slate-400/40 hover:text-cream transition"
+                              >
+                                {item.is_active ? <Archive className="h-4 w-4" /> : <ArchiveRestore className="h-4 w-4" />}
+                              </button>
+                            )}
                             <button onClick={() => handleEdit(item)} className="flex h-9 w-9 items-center justify-center rounded-xl border border-line text-muted hover:border-accent-400/40 hover:text-accent-400 transition" aria-label="Modifier"><Edit3 className="h-4 w-4" /></button>
                             <button onClick={() => handleDelete(item.id, (item as any)._source)} className="flex h-9 w-9 items-center justify-center rounded-xl border border-line text-muted hover:border-red-500/40 hover:text-red-400 transition" aria-label="Supprimer"><Trash2 className="h-4 w-4" /></button>
                           </>

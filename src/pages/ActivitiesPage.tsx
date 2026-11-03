@@ -6,8 +6,10 @@ import { getContent } from '../lib/supabase';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { MobileNav } from '../components/MobileNav';
-import { UniversalHero } from '../components/UniversalHero';
-import { getNextService, SERVICE_TIMES } from '../lib/services';
+import { HeroSlider } from '../components/HeroSlider';
+import { activitiesHeroDefaults, buildHeroSlides } from '../lib/heroSlides';
+import { getNextService } from '../lib/services';
+import { useServiceTimes } from '../lib/hooks/useServiceTimes';
 import { CHURCH } from '../lib/church';
 import { MARATHON } from '../lib/events';
 import { YOUTUBE_CHANNEL } from '../lib/teachings';
@@ -37,8 +39,13 @@ function formatNextDate(date: Date): string {
 export function ActivitiesPage({ onNavigate }: PageProps) {
   const { colorMode, toggleColorMode } = useDynamicTheme();
   const cm = usePageContents('activities');
+  const serviceTimes = useServiceTimes();
   const ctaImage = getContent(cm, 'cta', 'image', '/church-photo-3.webp');
-  const next = useMemo(() => getNextService(), []);
+  const next = useMemo(() => getNextService(new Date(), serviceTimes), [serviceTimes]);
+  const heroSlides = useMemo(
+    () => buildHeroSlides(cm, activitiesHeroDefaults(cm), 'hero'),
+    [cm],
+  );
 
   return (
     <div className="min-h-screen bg-bg font-sans text-cream mobile-bottom-pad">
@@ -46,25 +53,17 @@ export function ActivitiesPage({ onNavigate }: PageProps) {
       <MobileNav active="activities" onNavigate={onNavigate} />
 
       <main>
-        <UniversalHero
-          pageKey="activities"
-          defaultBadge="Vie communautaire"
-          defaultTitle="Nos activités"
-          defaultSubtitle="Cultes, prière, jeunesse et service : une communauté qui vit sa foi toute la semaine, au cœur de Lubumbashi."
-          bgImage="/church-photo-1.webp"
-        >
-          <div className="flex flex-wrap gap-3">
-            <button onClick={() => onNavigate('events')} className="btn-primary">
-              Voir l'agenda <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <button
-              onClick={() => onNavigate('contact')}
-              className="btn-ghost border-white/30 text-white hover:bg-white/10"
-            >
-              Nous contacter
-            </button>
-          </div>
-        </UniversalHero>
+        <HeroSlider
+          slides={heroSlides}
+          watermark="Activités"
+          onNavigate={(page) => onNavigate(page as Page)}
+          autoPlayMs={9000}
+          renderExtra={() => (
+            <p className="text-[11px] uppercase tracking-[0.22em] text-cream/55">
+              Prochain culte · {formatNextDate(next.at)} — {next.service}
+            </p>
+          )}
+        />
 
         <section className="border-b border-line bg-bg-card" aria-label="Informations pratiques">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -138,9 +137,9 @@ export function ActivitiesPage({ onNavigate }: PageProps) {
 
               <Reveal className="reveal-delay-1">
                 <div className="border-t border-line">
-                  {SERVICE_TIMES.map((service, index) => (
+                  {serviceTimes.map((service, index) => (
                     <article
-                      key={service.day}
+                      key={`${service.day}-${index}`}
                       className="group border-b border-line py-6 first:pt-0 sm:py-7"
                     >
                       <div className="flex items-start gap-4 sm:gap-5">

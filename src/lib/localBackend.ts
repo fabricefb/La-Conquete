@@ -302,7 +302,7 @@ export async function downloadLocalBackup(): Promise<void> {
 
 type FilterOperator = 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'like' | 'ilike' | 'is' | 'in';
 interface Filter { column: string; operator: FilterOperator; value: unknown }
-interface OrFilter { groups: Array<{ column: string; operator: FilterOperator; value: unknown }> }
+interface OrFilter { groups: Array<{ column: string; operator: FilterOperator; value: unknown; negate?: boolean }> }
 interface OrderRule { column: string; ascending: boolean }
 
 function valueMatches(actual: unknown, operator: FilterOperator, expected: unknown): boolean {
@@ -333,20 +333,52 @@ function valueMatches(actual: unknown, operator: FilterOperator, expected: unkno
 function parseOrExpression(expression: string): OrFilter {
   const groups: OrFilter['groups'] = [];
   for (const part of expression.split(',')) {
-    const match = part.trim().match(/^([^.]+)\.(eq|neq|gt|gte|lt|lte|like|ilike|is|in)\.(.*)$/);
+    const match = part.trim().match(/^([^.]+)\.(not\.)?(eq|neq|gt|gte|lt|lte|like|ilike|is|in)\.(.*)$/);
     if (!match) continue;
-    let value: unknown = match[3];
-    if (match[2] === 'is' && value === 'null') value = null;
-    if (match[2] === 'in') {
+    let value: unknown = match[4];
+    if (match[3] === 'is' && value === 'null') value = null;
+    else if (match[3] === 'eq' || match[3] === 'neq') {
+      /* PostgREST convertit les littéraux ; sans cela, « is_blocked.eq.false »
+         ne correspondait à aucune ligne locale. */
+      if (value === 'true') value = true;
+      else if (value === 'false') value = false;
+    }
+    if (match[3] === 'in') {
       value = String(value).replace(/^\(|\)$/g, '').split(',').map((entry) => entry.replace(/^"|"$/g, ''));
     }
-    groups.push({ column: match[1], operator: match[2] as FilterOperator, value });
+    groups.push({
+      column: match[1],
+      operator: match[3] as FilterOperator,
+      value,
+      negate: match[2] ? true : undefined,
+    });
   }
   return { groups };
 }
 
-function compareRows(a: LocalRow, b: LocalRow, orders: OrderRule[]): number {
-  for (const order of orders) {
+/* Relations « to-one » utilisées par l'application : la clé étrangère vit
+   sur la table source (department_id, position_id, user_id). */
+const EMBED_FOREIGN_KEYS: Record<string, string> = {
+  departments: 'department_id',
+  positions: 'position_id',
+  user_profiles: 'user_id',
+  users: 'user_id',
+};
+
+function parseEmbeds(columns: string): { table: string; columns: string[] }[] {
+  const embeds: { table: string; columns: string[] }[] = [];
+  const pattern = /([a-z_]+)(?:![a-z]+)?\s*\(([^)]*)\)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(columns))) {
+    embeds.push({
+      table: match[1],
+      columns: match[2].split(',').map((column) => column.trim()).filter(Boolean),
+    });
+  }
+  return embeds;
+}
+
+function compareRows(a: LocalRow, b: LocalRow, orders: OrderRule[]): number {  for (const order of orders) {
     const left = a[order.column];
     const right = b[order.column];
     if (left == null && right == null) continue;
@@ -381,15 +413,17 @@ export class LocalQuery<T = unknown> implements PromiseLike<LocalResult<T>> {
   private returnRows = false;
   private countMode: 'exact' | 'planned' | 'estimated' | null = null;
   private headOnly = false;
+  private embeds: { table: string; columns: string[] }[] = [];
 
   constructor(table: string) {
     this.table = table;
   }
 
-  select(_columns = '*', options?: { count?: 'exact' | 'planned' | 'estimated'; head?: boolean }): this {
+  select(columns = '*', options?: { count?: 'exact' | 'planned' | 'estimated'; head?: boolean }): this {
     if (this.action !== 'select') this.returnRows = true;
     this.countMode = options?.count ?? null;
     this.headOnly = Boolean(options?.head);
+    this.embeds = parseEmbeds(columns);
     return this;
   }
 
@@ -515,9 +549,36 @@ export class LocalQuery<T = unknown> implements PromiseLike<LocalResult<T>> {
       if (!valueMatches(row[filter.column], filter.operator, filter.value)) return false;
     }
     for (const group of this.orFilters) {
-      if (!group.groups.some((entry) => valueMatches(row[entry.column], entry.operator, entry.value))) return false;
+      if (!group.groups.some((entry) => {
+        const hit = valueMatches(row[entry.column], entry.operator, entry.value);
+        return entry.negate ? !hit : hit;
+      })) return false;
     }
     return true;
+  }
+
+  private withEmbeds(rows: LocalRow[], state: LocalState): LocalRow[] {
+    if (this.embeds.length === 0) return rows;
+    return rows.map((row) => {
+      const enriched: LocalRow = { ...row };
+      for (const embed of this.embeds) {
+        const foreignKey = EMBED_FOREIGN_KEYS[embed.table] ?? `${embed.table.replace(/s$/, '')}_id`;
+        const targetId = row[foreignKey];
+        const target = (state.tables[embed.table] ?? []).find((candidate) => candidate.id === targetId);
+        if (!target) {
+          enriched[embed.table] = null;
+          continue;
+        }
+        if (embed.columns.includes('*') || embed.columns.length === 0) {
+          enriched[embed.table] = { ...target };
+          continue;
+        }
+        const picked: LocalRow = {};
+        for (const column of embed.columns) picked[column] = target[column] ?? null;
+        enriched[embed.table] = picked;
+      }
+      return enriched;
+    });
   }
 
   private finish(rows: LocalRow[], count: number | null, singleAllowed = true): LocalResult<T> {
@@ -573,7 +634,7 @@ export class LocalQuery<T = unknown> implements PromiseLike<LocalResult<T>> {
         let sliced = rows;
         if (this.rangeStart != null) sliced = sliced.slice(this.rangeStart, (this.rangeEnd ?? sliced.length) + 1);
         if (this.maxRows != null) sliced = sliced.slice(0, this.maxRows);
-        return this.finish(sliced, rows.length);
+        return this.finish(this.withEmbeds(sliced, state), rows.length);
       }
 
       return await mutateLocalState((state) => {
@@ -602,7 +663,7 @@ export class LocalQuery<T = unknown> implements PromiseLike<LocalResult<T>> {
           }
           state.tables[this.table] = existing;
           return this.returnRows || this.singleMode !== 'none'
-            ? this.finish(created, created.length, true)
+            ? this.finish(this.withEmbeds(created, state), created.length, true)
             : { data: null, error: null, count: null, status: 201, statusText: 'Created' } as LocalResult<T>;
         }
 
@@ -615,7 +676,7 @@ export class LocalQuery<T = unknown> implements PromiseLike<LocalResult<T>> {
             updated.push(row);
           }
           return this.returnRows || this.singleMode !== 'none'
-            ? this.finish(updated, updated.length, true)
+            ? this.finish(this.withEmbeds(updated, state), updated.length, true)
             : { data: null, error: null, count: null, status: 204, statusText: 'No Content' } as LocalResult<T>;
         }
 

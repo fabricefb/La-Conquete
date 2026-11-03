@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useReveal } from '../lib/hooks';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
 import { UniversalHero } from '../components/UniversalHero';
@@ -10,10 +11,11 @@ import {
 } from '../lib/icons';
 import type { Page } from '../lib/navigation';
 import { CHURCH } from '../lib/church';
-import { YOUTUBE_CHANNEL } from '../lib/teachings';
+import { TEACHINGS_ARCHIVE, YOUTUBE_CHANNEL } from '../lib/teachings';
 import { imageSrcSet } from '../lib/images';
 import { db, isSupabaseConfigured, buildContentMap, buildSettingsMap, getContent } from '../lib/supabase';
 import { DEFAULT_GALLERY, type GalleryPhoto } from '../lib/gallery';
+import { useFacebookFeed } from '../lib/facebookFeed';
 import { featuredSocialLinks } from '../lib/socials';
 
 interface MediaPageProps {
@@ -41,6 +43,7 @@ function GalleryLightbox({
   onChange: (next: number) => void;
 }) {
   const item = photos[index];
+  const touchStartX = useRef<number | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -48,48 +51,70 @@ function GalleryLightbox({
       if (e.key === 'ArrowRight') onChange((index + 1) % photos.length);
       if (e.key === 'ArrowLeft') onChange((index - 1 + photos.length) % photos.length);
     };
+    const previousOverflow = document.body.style.overflow;
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
+      document.body.style.overflow = previousOverflow;
     };
   }, [index, photos.length, onClose, onChange]);
 
-  return (
+  /* Portail obligatoire : la page est animée avec un transform (page-enter),
+     qui ferait glisser la visionneuse fixe hors de l'écran. */
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[200] flex h-screen h-[100dvh] w-full items-center justify-center bg-black/95 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-label={item.alt}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onTouchStart={(e) => { touchStartX.current = e.touches[0].clientX; }}
+      onTouchEnd={(e) => {
+        if (touchStartX.current === null) return;
+        const delta = e.changedTouches[0].clientX - touchStartX.current;
+        touchStartX.current = null;
+        if (Math.abs(delta) < 45) return;
+        onChange(delta > 0 ? (index - 1 + photos.length) % photos.length : (index + 1) % photos.length);
+      }}
     >
       <button
         onClick={onClose}
-        className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center border border-white/20 bg-black/50 text-white/80 transition-colors hover:border-white/60 hover:text-white"
+        className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex h-11 w-11 items-center justify-center border border-white/25 bg-black/60 text-white/85 transition-colors hover:border-white/70 hover:text-white sm:right-4 sm:top-4"
         aria-label="Fermer"
       >
         <X className="h-5 w-5" />
       </button>
+
       <button
         onClick={() => onChange((index - 1 + photos.length) % photos.length)}
-        className="absolute left-3 top-1/2 z-10 -translate-y-1/2 border border-white/20 bg-black/50 px-3 py-3 text-white/80 transition-colors hover:border-white/60 hover:text-white sm:left-6"
+        className="absolute left-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center border border-white/25 bg-black/60 text-xl leading-none text-white/85 transition-colors hover:border-white/70 hover:text-white sm:left-6"
         aria-label="Photo précédente"
       >
         ‹
       </button>
-      <figure className="max-w-5xl">
-        <img src={item.src} alt={item.alt} className="max-h-[82vh] w-auto max-w-full object-contain" />
-        <figcaption className="mt-4 text-center text-sm text-white/70">{item.caption}</figcaption>
+
+      <figure className="flex h-full w-full max-w-5xl flex-col items-center justify-center px-14 py-16 sm:px-20 sm:py-14">
+        <img
+          src={item.src}
+          alt={item.alt}
+          draggable={false}
+          className="max-h-[74vh] max-h-[74dvh] w-auto max-w-full select-none object-contain"
+        />
+        <figcaption className="mt-4 line-clamp-2 max-w-full text-center text-xs text-white/75 sm:text-sm">
+          {item.caption}
+        </figcaption>
       </figure>
+
       <button
         onClick={() => onChange((index + 1) % photos.length)}
-        className="absolute right-3 top-1/2 z-10 -translate-y-1/2 border border-white/20 bg-black/50 px-3 py-3 text-white/80 transition-colors hover:border-white/60 hover:text-white sm:right-6"
+        className="absolute right-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center border border-white/25 bg-black/60 text-xl leading-none text-white/85 transition-colors hover:border-white/70 hover:text-white sm:right-6"
         aria-label="Photo suivante"
       >
         ›
       </button>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -97,6 +122,7 @@ export function MediaPage({ onNavigate }: MediaPageProps) {
   const { colorMode, toggleColorMode } = useDynamicTheme();
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [gallery, setGallery] = useState<GalleryPhoto[]>(DEFAULT_GALLERY);
+  const { photos: facebookPhotos } = useFacebookFeed();
   const [cm, setCm] = useState<Record<string, string>>({});
   const [settingsMap, setSettingsMap] = useState<Record<string, string>>({});
   const liveImage = getContent(cm, 'live', 'image', '/church-photo-1.webp');
@@ -104,6 +130,20 @@ export function MediaPage({ onNavigate }: MediaPageProps) {
 
   const closeLightbox = useCallback(() => setLightboxIndex(null), []);
   const changeLightbox = useCallback((next: number) => setLightboxIndex(next), []);
+
+  // Photos publiées sur la Page Facebook, ajoutées automatiquement en tête de galerie.
+  const galleryView = useMemo<GalleryPhoto[]>(() => {
+    const fromFacebook = facebookPhotos
+      .map((photo) => ({
+        src: photo.image || photo.thumbnail,
+        alt: photo.caption || "Photo publiée par l'Église La Conquête",
+        caption: photo.caption || 'La Conquête',
+      }))
+      .filter((photo) => photo.src)
+      .slice(0, 12);
+    const seen = new Set(fromFacebook.map((photo) => photo.src));
+    return [...fromFacebook, ...gallery.filter((photo) => !seen.has(photo.src))];
+  }, [facebookPhotos, gallery]);
 
   // Photos gérées dans Média & Communication → Médias (table media_items).
   useEffect(() => {
@@ -263,19 +303,33 @@ export function MediaPage({ onNavigate }: MediaPageProps) {
       <section className="px-4 py-16 md:py-24">
         <div className="mx-auto grid max-w-7xl gap-px bg-line lg:grid-cols-2">
           <RevealSection>
-            <article className="flex h-full flex-col bg-bg-card p-8 md:p-10">
-              <span className="inline-flex h-11 w-11 items-center justify-center border border-line text-evangile-600">
-                <Mic className="h-5 w-5" />
-              </span>
-              <p className="section-eyebrow mt-6">Prédications</p>
-              <h2 className="card-title mt-3">L'archive des messages</h2>
-              <p className="mt-4 text-sm leading-relaxed text-muted">
-                Toutes les prédications de l'église, classées par année, avec un accès direct
-                à la vidéo. Les dernières publications apparaissent en premier.
-              </p>
-              <button onClick={() => onNavigate('predications')} className="btn-link mt-6">
-                Voir toutes les prédications <ArrowRight className="h-4 w-4" />
-              </button>
+            <article className="relative flex h-full flex-col overflow-hidden bg-bg-card p-8 md:p-10">
+              <img
+                src={TEACHINGS_ARCHIVE[0].thumbnail}
+                alt=""
+                aria-hidden="true"
+                className="photo-claro-strong absolute inset-0 h-full w-full object-cover"
+                loading="lazy"
+                decoding="async"
+              />
+              <div className="photo-veil-strong absolute inset-0" aria-hidden="true" />
+              <div className="relative flex flex-1 flex-col">
+                <span className="inline-flex h-11 w-11 items-center justify-center border border-white/30 text-white">
+                  <Mic className="h-5 w-5" />
+                </span>
+                <p className="section-eyebrow mt-6">Prédications</p>
+                <h2 className="card-title mt-3">L'archive des messages</h2>
+                <p className="mt-4 text-sm leading-relaxed text-white/80">
+                  Toutes les prédications de l'église, classées par année, avec un accès direct
+                  à la vidéo. Les dernières publications apparaissent en premier.
+                </p>
+                <button
+                  onClick={() => onNavigate('predications')}
+                  className="btn-link mt-6 text-white/85 hover:text-white"
+                >
+                  Voir toutes les prédications <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
             </article>
           </RevealSection>
           <RevealSection className="reveal-delay-1">
@@ -323,9 +377,9 @@ export function MediaPage({ onNavigate }: MediaPageProps) {
             <div className="rule-accent mt-6" />
           </RevealSection>
 
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {gallery.map((photo, i) => (
-              <RevealSection key={`${photo.src}-${i}`} className={`reveal-delay-${(i % 3) + 1}`}>
+          <div className="mt-10 grid grid-cols-2 gap-4 lg:grid-cols-4">
+            {galleryView.map((photo, i) => (
+              <RevealSection key={`${photo.src}-${i}`} className={`reveal-delay-${(i % 4) + 1}`}>
                 <button
                   type="button"
                   onClick={() => setLightboxIndex(i)}
@@ -335,9 +389,9 @@ export function MediaPage({ onNavigate }: MediaPageProps) {
                   <img
                     src={photo.src}
                     srcSet={imageSrcSet(photo.src)}
-                    sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                    sizes="(min-width: 1024px) 25vw, 50vw"
                     alt={photo.alt}
-                    className="photo-claro photo-hover-clear h-52 w-full object-cover transition-[transform,filter] duration-700 group-hover:scale-105 sm:h-64"
+                    className="photo-claro photo-hover-clear h-44 w-full object-cover transition-[transform,filter] duration-700 group-hover:scale-105 sm:h-64"
                     loading="lazy"
                     decoding="async"
                   />
@@ -380,7 +434,7 @@ export function MediaPage({ onNavigate }: MediaPageProps) {
       <SiteFooter onNavigate={onNavigate} theme={colorMode} onToggleTheme={toggleColorMode} />
 
       {lightboxIndex !== null && (
-        <GalleryLightbox photos={gallery} index={lightboxIndex} onClose={closeLightbox} onChange={changeLightbox} />
+        <GalleryLightbox photos={galleryView} index={lightboxIndex} onClose={closeLightbox} onChange={changeLightbox} />
       )}
     </div>
   );

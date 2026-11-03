@@ -50,7 +50,7 @@ const RESPONSE_COLORS: Record<CreneauResponseStatus, string> = {
 
 const EMPTY_FORM = {
   title: '', description: '', date: '', start_time: '', end_time: '',
-  location: '', type: 'visite' as CreneauType,
+  location: '', type: 'visite' as CreneauType, target_department_id: '',
 };
 
 export function CreneauxTab() {
@@ -66,9 +66,21 @@ export function CreneauxTab() {
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterType, setFilterType] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'creneaux' | 'responses'>('creneaux');
+  const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    supabase
+      .from('departments')
+      .select('id, name')
+      .eq('is_active', true)
+      .order('name')
+      .then(({ data }) => setDepartments((data as { id: string; name: string }[]) || []));
+  }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [cRes, rRes] = await Promise.all([
         supabase.from('creneaux').select('*').order('date', { ascending: false }).order('start_time'),
@@ -76,6 +88,8 @@ export function CreneauxTab() {
       ]);
       if (cRes.error && cRes.error.message.includes('does not exist')) {
         addToast('La table creneaux n\'existe pas encore. Exécutez la migration SQL.', 'info');
+      } else if (cRes.error) {
+        setLoadError(cRes.error.message);
       } else {
         setCreneaux((cRes.data as Creneau[]) ?? []);
       }
@@ -97,6 +111,7 @@ export function CreneauxTab() {
     try {
       const payload = {
         ...form,
+        target_department_id: form.target_department_id || null,
         creator_id: user?.id,
         creator_name: profile?.full_name || profile?.email || null,
         status: 'ouvert' as CreneauStatus,
@@ -108,8 +123,16 @@ export function CreneauxTab() {
       setForm(EMPTY_FORM);
       setFormOpen(false);
       fetchData();
-    } catch {
-      addToast('Erreur lors de la création', 'error');
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      addToast(
+        msg.includes('target_department_id')
+          ? 'Colonne manquante : exécutez 32_creneaux_departements.sql dans Supabase.'
+          : msg.includes('row-level security')
+            ? 'Accès refusé par la base : exécutez 31_admin_visibility_rls.sql puis 32_creneaux_departements.sql.'
+            : 'Erreur lors de la création',
+        'error',
+      );
     }
     setSaving(false);
   };
@@ -176,6 +199,15 @@ export function CreneauxTab() {
         </div>
       </div>
 
+      {loadError && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+          Chargement impossible : {loadError}
+          <span className="mt-1 block text-xs text-amber-200/70">
+            Vérifiez que le script <code>32_creneaux_departements.sql</code> a bien été exécuté dans Supabase.
+          </span>
+        </div>
+      )}
+
       {/* Filters */}
       <div className="glass rounded-2xl p-4 flex flex-wrap gap-3 items-center">
         <Filter className="h-4 w-4 text-muted" />
@@ -220,6 +252,14 @@ export function CreneauxTab() {
               <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value as CreneauType }))} className="input-surface w-full px-4 py-2.5 text-sm">
                 {CRENEAU_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Destinataires</label>
+              <select value={form.target_department_id} onChange={e => setForm(f => ({ ...f, target_department_id: e.target.value }))} className="input-surface w-full px-4 py-2.5 text-sm">
+                <option value="">Tous les membres</option>
+                {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+              <p className="mt-1 text-[11px] text-muted">Choisissez un département pour n'afficher le créneau qu'à ses membres.</p>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted">Date *</label>
@@ -285,6 +325,11 @@ export function CreneauxTab() {
                         <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-muted">
                           {CRENEAU_TYPES.find(t => t.value === c.type)?.label}
                         </span>
+                        {c.target_department_id && (
+                          <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-300">
+                            {departments.find(d => d.id === c.target_department_id)?.name || 'Département'}
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-3 mt-1.5 text-xs text-muted">
                         <span className="flex items-center gap-1"><Calendar className="h-3 w-3" />{new Date(c.date).toLocaleDateString('fr-FR')}</span>

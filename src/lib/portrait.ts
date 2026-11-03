@@ -27,7 +27,7 @@ export function preparePortrait(src: string): Promise<PreparedPortrait> {
   if (cached) return cached;
 
   const job = (async (): Promise<PreparedPortrait> => {
-    if (!/\.png(\?|$)/i.test(src)) return { src, mode: 'photo' };
+    if (!/\.(png|webp)(\?|$)/i.test(src)) return { src, mode: 'photo' };
 
     const img = await loadImage(src);
     if (!img) return { src, mode: 'photo' };

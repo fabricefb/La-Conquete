@@ -7,7 +7,11 @@ export interface YoutubeFeedVideo {
 }
 
 export const YOUTUBE_CHANNEL_ID = 'UCQ8GN7XKZpqSiyiXumbxXrQ';
-export const YOUTUBE_FEED_URL = `https://www.youtube.com/feeds/videos.xml?channel_id=${YOUTUBE_CHANNEL_ID}`;
+/* L'ancien flux par channel_id répond 404 ; la playlist « uploads » du canal
+   (UU… = UC… avec le préfixe d'envoi) sert le même Atom, dates comprises. */
+export const YOUTUBE_UPLOADS_PLAYLIST_ID = `UU${YOUTUBE_CHANNEL_ID.slice(2)}`;
+export const YOUTUBE_FEED_URL = `https://www.youtube.com/feeds/videos.xml?playlist_id=${YOUTUBE_UPLOADS_PLAYLIST_ID}`;
+export const YOUTUBE_FEED_FALLBACK_URL = `https://www.youtube.com/feeds/videos.xml?channel_id=${YOUTUBE_CHANNEL_ID}`;
 
 function decodeEntities(value: string): string {
   return value
@@ -55,19 +59,25 @@ export async function fetchYoutubeFeed(): Promise<YoutubeFeedVideo[]> {
   const timeout = setTimeout(() => controller.abort(), 8000);
 
   try {
-    const response = await fetch(YOUTUBE_FEED_URL, {
-      headers: {
-        accept: 'application/atom+xml, application/xml;q=0.9, text/xml;q=0.8',
-        'user-agent': 'LaConqueteSite/1.0 (+https://laconquete.cd)',
-      },
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      throw new Error(`YouTube RSS indisponible (${response.status})`);
+    const errors: string[] = [];
+    for (const url of [YOUTUBE_FEED_URL, YOUTUBE_FEED_FALLBACK_URL]) {
+      try {
+        const response = await fetch(url, {
+          headers: {
+            accept: 'application/atom+xml, application/xml;q=0.9, text/xml;q=0.8',
+            'user-agent': 'LaConqueteSite/1.0 (+https://laconquete.cd)',
+          },
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error(`YouTube RSS indisponible (${response.status})`);
+        const videos = parseYoutubeFeed(await response.text());
+        if (videos.length === 0) throw new Error('Flux YouTube vide');
+        return videos;
+      } catch (error) {
+        errors.push(error instanceof Error ? error.message : 'Flux YouTube indisponible.');
+      }
     }
-    const videos = parseYoutubeFeed(await response.text());
-    if (videos.length === 0) throw new Error('Flux YouTube vide');
-    return videos;
+    throw new Error(errors.join(' · '));
   } finally {
     clearTimeout(timeout);
   }

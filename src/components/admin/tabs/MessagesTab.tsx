@@ -3,7 +3,7 @@ import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { useAdminAccess } from '../../../contexts/AdminAccessContext';
-import { Trash2, Mail, Eye, Phone, User, CheckCircle, Clock, MessageSquare } from 'lucide-react';
+import { Trash2, Mail, Eye, Phone, User, CheckCircle, Clock, MessageSquare, Search, X } from 'lucide-react';
 
 interface ContactMessage {
   id: string;
@@ -291,6 +291,10 @@ export function MessagesTab() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
 
   const fetchMessages = useCallback(async () => {
     setLoading(true);
@@ -306,8 +310,12 @@ export function MessagesTab() {
     const { data, error } = await q;
 
     if (error) {
+      // Message brut conservé : sans lui, impossible de distinguer une règle
+      // RLS d'une table absente.
+      setLoadError(`${error.message}${error.code ? ` (${error.code})` : ''}`);
       addToast('Erreur lors du chargement des messages', 'error');
     } else {
+      setLoadError(null);
       setMessages((data as ContactMessage[]) ?? []);
     }
     setLoading(false);
@@ -320,6 +328,17 @@ export function MessagesTab() {
   const unreadCount = messages.filter(m => !m.is_read).length;
   const nouveauCount = messages.filter(m => m.status === 'nouveau').length;
   const enCoursCount = messages.filter(m => m.status === 'en_cours').length;
+
+  const filtered = messages.filter((m) => {
+    const q = search.trim().toLowerCase();
+    const matchSearch = !q || [m.name, m.email, m.phone, m.subject, m.message]
+      .some((v) => (v || '').toLowerCase().includes(q));
+    const day = (m.created_at || '').slice(0, 10);
+    const matchFrom = !dateFrom || day >= dateFrom;
+    const matchTo = !dateTo || day <= dateTo;
+    return matchSearch && matchFrom && matchTo;
+  });
+  const filtersActive = Boolean(search || dateFrom || dateTo);
 
   const handleToggleRead = async (message: ContactMessage) => {
     const newReadState = !message.is_read;
@@ -419,6 +438,22 @@ export function MessagesTab() {
         </div>
       </div>
 
+      {loadError && (
+        <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4">
+          <p className="text-sm font-medium text-amber-300">
+            Les messages ne peuvent pas être lus avec ce compte.
+          </p>
+          <p className="mt-1 break-words text-xs text-muted">{loadError}</p>
+          <p className="mt-2 text-xs text-muted">
+            Exécutez le script <code className="text-amber-400">31_admin_visibility_rls.sql</code> dans
+            Supabase (SQL Editor), puis rechargez cette page.
+          </p>
+          <button onClick={() => fetchMessages()} className="btn-ghost mt-3 px-3 py-1.5 text-xs">
+            Réessayer
+          </button>
+        </div>
+      )}
+
       {/* Filter tabs */}
       <div className="flex flex-wrap gap-2">
         {[
@@ -442,18 +477,51 @@ export function MessagesTab() {
         ))}
       </div>
 
+      <div className="glass rounded-2xl p-3.5 flex flex-wrap items-end gap-2.5">
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Nom, email, téléphone, sujet, contenu…"
+            className="input-surface w-full py-2 pl-9 pr-3 text-xs"
+          />
+        </div>
+        <label className="flex items-center gap-1.5 text-[11px] text-muted">
+          Du
+          <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="input-surface px-2 py-1.5 text-xs" />
+        </label>
+        <label className="flex items-center gap-1.5 text-[11px] text-muted">
+          Au
+          <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="input-surface px-2 py-1.5 text-xs" />
+        </label>
+        {filtersActive && (
+          <button
+            type="button"
+            onClick={() => { setSearch(''); setDateFrom(''); setDateTo(''); }}
+            className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-2 text-[11px] text-muted transition hover:text-cream"
+          >
+            <X className="h-3 w-3" /> Réinitialiser
+          </button>
+        )}
+        <span className="ml-auto text-[11px] text-muted">{filtered.length} / {messages.length}</span>
+      </div>
+
       {loading ? (
         <SkeletonList />
-      ) : messages.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <div className="glass rounded-2xl p-12 text-center">
           <Mail className="mx-auto mb-3 h-10 w-10 text-muted" />
           <p className="text-muted">
-            {filterStatus === 'all' ? 'Aucun message reçu.' : `Aucun message "${STATUS_CONFIG[filterStatus]?.label || filterStatus}".`}
+            {filtersActive
+              ? 'Aucun message ne correspond à cette recherche.'
+              : filterStatus === 'all' ? 'Aucun message reçu.' : `Aucun message "${STATUS_CONFIG[filterStatus]?.label || filterStatus}".`}
           </p>
         </div>
       ) : (
         <div className="space-y-3">
-          {messages.map(msg => (
+          {filtered.map(msg => (
             <MessageRow
               key={msg.id}
               message={msg}

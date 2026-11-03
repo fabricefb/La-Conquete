@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getContent, supabase } from '../lib/supabase';
+import { buildSettingsMap, db, getContent, supabase } from '../lib/supabase';
 import { usePageContents } from '../lib/hooks/usePageContents';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
 import { UniversalHero } from '../components/UniversalHero';
@@ -8,7 +8,7 @@ import { SiteFooter } from '../components/SiteFooter';
 import { MobileNav } from '../components/MobileNav';
 import { IconBox } from '../components/IconBox';
 import { ArrowRight, Compass, Flame, MapPin, Phone, Send, Users } from '../lib/icons';
-import { CHURCH } from '../lib/church';
+import { churchVision, churchVisionReference } from '../lib/church';
 import { KAKANA, type ExtensionCard } from '../lib/extensions';
 import type { Page } from '../lib/navigation';
 
@@ -65,8 +65,17 @@ function itineraryUrl(extension: ExtensionCard): string | null {
 export function MissionsPage({ onNavigate }: MissionsPageProps) {
   const { colorMode, toggleColorMode } = useDynamicTheme();
   const cm = usePageContents('missions');
+  const [settingsMap, setSettingsMap] = useState<Record<string, string>>({});
   const [extensions, setExtensions] = useState<ExtensionCard[]>([KAKANA]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    db.getSettings()
+      .then((rows) => { if (!cancelled) setSettingsMap(buildSettingsMap(rows)); })
+      .catch(() => { /* repli sur la source unique */ });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -135,10 +144,10 @@ export function MissionsPage({ onNavigate }: MissionsPageProps) {
             <div className="reveal reveal-delay-1 lg:col-span-5">
               <blockquote className="panel p-6 md:p-8">
                 <p className="verse-quote text-[clamp(1.25rem,2.4vw,1.7rem)] leading-snug">
-                  « {CHURCH.vision} »
+                  « {churchVision(settingsMap)} »
                 </p>
                 <cite className="mt-5 block text-[11px] font-semibold uppercase not-italic tracking-[0.24em] text-evangile-600">
-                  {CHURCH.visionReference}
+                  {churchVisionReference(settingsMap)}
                 </cite>
               </blockquote>
             </div>

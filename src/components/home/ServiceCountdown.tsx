@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { diffCountdown, getNextService, type UpcomingSpecial } from '../../lib/services';
+import { useServiceTimes } from '../../lib/hooks/useServiceTimes';
 
 /* ═══════════════════════════════════════════════════════════════════════
    COMPTE À REBOURS — prochain culte
@@ -24,6 +25,7 @@ export function ServiceCountdown({
   /** Culte spécial programmé : remplace le programme hebdomadaire du hero. */
   special?: UpcomingSpecial | null;
 }) {
+  const serviceTimes = useServiceTimes();
   const target = useMemo(() => {
     if (special && special.at.getTime() > Date.now()) {
       return {
@@ -33,14 +35,14 @@ export function ServiceCountdown({
         isSpecial: true,
       };
     }
-    const next = getNextService();
+    const next = getNextService(new Date(), serviceTimes);
     return {
       eyebrow: 'Prochain culte',
       detail: `${next.day} · ${next.service} · ${next.time}`,
       at: next.at,
       isSpecial: false,
     };
-  }, [special]);
+  }, [special, serviceTimes]);
 
   const [left, setLeft] = useState(() => diffCountdown(target.at));
 

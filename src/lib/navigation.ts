@@ -19,6 +19,7 @@ export type Page =
   | 'pastoral'
   | 'annonces'
   | 'communiques'
+  | 'verset'
   | 'culte'
   | 'pasteurs'
   | 'ministeres'

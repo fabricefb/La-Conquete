@@ -6,12 +6,13 @@
    ═══════════════════════════════════════════════════════════════════ */
 import { useState } from 'react';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { phoneAlreadyUsed } from '../../lib/phone';
 import { useToast } from '../../contexts/ToastContext';
 import {
   Mail, Lock, User, Phone, ArrowRight, ChevronLeft,
   Check, Eye, EyeOff, Sparkles, Loader2, Users,
 } from '../../lib/icons';
-import { GoogleAuthButton } from './GoogleAuthButton';
+import { SocialAuthButtons } from './GoogleAuthButton';
 
 /* ─── Props ─────────────────────────────────────────────────── */
 interface SignupFormProps {
@@ -44,6 +45,7 @@ export function SignupForm({ onComplete, onSwitchToLogin }: SignupFormProps) {
   const { addToast } = useToast();
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [checking, setChecking] = useState(false);
 
   /* ── Step 0: Compte (téléphone + mot de passe) ───────────── */
   const [phone, setPhone] = useState('');
@@ -89,8 +91,17 @@ export function SignupForm({ onComplete, onSwitchToLogin }: SignupFormProps) {
   };
 
   /* ── Next / Back ─────────────────────────────────────────── */
-  const next = () => {
+  const next = async () => {
     if (!validateStep()) return;
+    if (step === 0) {
+      setChecking(true);
+      const used = await phoneAlreadyUsed(phone);
+      setChecking(false);
+      if (used) {
+        addToast('Ce numéro est déjà rattaché à un compte. Connectez-vous plutôt.', 'error');
+        return;
+      }
+    }
     setStep(s => Math.min(s + 1, STEPS.length - 1));
   };
   const back = () => setStep(s => Math.max(s - 1, 0));
@@ -105,6 +116,12 @@ export function SignupForm({ onComplete, onSwitchToLogin }: SignupFormProps) {
       }
       // Déterminer l'email à utiliser
       const finalEmail = email.trim() || phoneToEmail(phone);
+
+      // Dernier contrôle : deux onglets ouverts ne peuvent pas créer deux comptes.
+      if (await phoneAlreadyUsed(phone)) {
+        addToast('Ce numéro est déjà rattaché à un compte. Connectez-vous plutôt.', 'error');
+        return;
+      }
 
       const { data, error } = await supabase.auth.signUp({
         email: finalEmail,
@@ -143,9 +160,18 @@ export function SignupForm({ onComplete, onSwitchToLogin }: SignupFormProps) {
         if (gender) baseProfileData.gender = gender;
 
         try {
-          await supabase
+          const { error: profileError } = await supabase
             .from('user_profiles')
             .upsert(baseProfileData, { onConflict: 'id' });
+
+          /* L'index unique sur le numéro est le dernier rempart : si un
+             doublon passe malgré le contrôle, on annule la session créée
+             pour ne pas laisser un compte sans profil. */
+          if (profileError?.code === '23505') {
+            await supabase.auth.signOut();
+            addToast('Ce numéro est déjà rattaché à un compte. Connectez-vous plutôt.', 'error');
+            return;
+          }
         } catch { /* non-bloquant */ }
 
         // Le département se choisit plus tard, depuis l'espace du membre.
@@ -276,7 +302,11 @@ export function SignupForm({ onComplete, onSwitchToLogin }: SignupFormProps) {
             </div>
           </div>
 
-          <GoogleAuthButton label="S'inscrire avec Google" />
+          <SocialAuthButtons
+            googleLabel="S'inscrire avec Google"
+            facebookLabel="S'inscrire avec Facebook"
+            hint="Le numéro de téléphone sera complété juste après la création du compte."
+          />
         </div>
       )}
 
@@ -346,7 +376,7 @@ export function SignupForm({ onComplete, onSwitchToLogin }: SignupFormProps) {
           <div className="auth-info-box rounded-xl border p-4">
             <p className="auth-text-muted text-xs leading-relaxed" style={FONT_BODY}>
               {churchStatus === 'member'
-                ? 'Vous serez enregistré comme membre simple. Le choix du département (Média & Communication ou Évangélisation) se fera depuis votre tableau de bord.'
+                ? 'Vous serez enregistré comme membre simple. Le choix du département (Média & Communication, Évangélisation ou Protocole) se fera depuis votre tableau de bord.'
                 : 'Le tableau de bord est réservé aux membres. Vous pourrez vous déclarer membre plus tard depuis votre espace visiteur.'}
             </p>
           </div>
@@ -364,13 +394,13 @@ export function SignupForm({ onComplete, onSwitchToLogin }: SignupFormProps) {
           </button>
         )}
         {step < STEPS.length - 1 ? (
-          <button onClick={next}
+          <button onClick={next} disabled={checking}
             className="flex-1 flex items-center justify-center gap-2 px-6 py-3.5
               bg-gradient-to-r from-red-500 to-red-600 text-white font-semibold rounded-xl
               hover:from-red-600 hover:to-red-700 active:scale-[0.98]
               transition-all duration-200 shadow-lg shadow-red-500/20
-              text-sm cursor-pointer" style={FONT_BODY}>
-            Continuer <ArrowRight className="w-4 h-4" />
+              text-sm cursor-pointer disabled:opacity-60 disabled:cursor-wait" style={FONT_BODY}>
+            {checking ? <Loader2 className="w-4 h-4 animate-spin" /> : (<>Continuer <ArrowRight className="w-4 h-4" /></>)}
           </button>
         ) : (
           <button onClick={handleSubmit} disabled={submitting}

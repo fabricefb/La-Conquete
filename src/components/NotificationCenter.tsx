@@ -119,12 +119,14 @@ export function NotificationCenter() {
 
   const unreadLocal = notifications.filter(n => !n.is_read).length;
 
+  if (!user || !profile) return null;
+
   return (
-    <div className="relative" ref={panelRef}>
+    <div className="fixed bottom-20 right-4 z-[70] xl:bottom-6 xl:right-6" ref={panelRef}>
       {/* Bell button */}
       <button
         onClick={() => setOpen(!open)}
-        className="relative rounded-full p-2 text-cream/70 hover:bg-white/5 hover:text-cream transition"
+        className="glass relative flex h-12 w-12 items-center justify-center rounded-full text-cream/70 shadow-lg shadow-black/30 transition hover:text-cream"
         aria-label="Notifications"
       >
         <Bell className="h-5 w-5" />
@@ -137,7 +139,7 @@ export function NotificationCenter() {
 
       {/* Dropdown panel */}
       {open && (
-        <div className="glass absolute right-0 top-full z-50 mt-2 w-80 sm:w-96 rounded-2xl shadow-glass-lg overflow-hidden animate-scale-in">
+        <div className="glass absolute bottom-full right-0 z-50 mb-3 w-[min(22rem,calc(100vw-2rem))] sm:w-96 rounded-2xl shadow-glass-lg overflow-hidden animate-scale-in">
           {/* Header */}
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
             <h3 className="font-headline text-sm text-cream">Notifications</h3>

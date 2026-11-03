@@ -10,7 +10,7 @@ import { MobileNav } from '../components/MobileNav';
 import { InteractiveMap } from '../components/InteractiveMap';
 import { UniversalHero } from '../components/UniversalHero';
 import { MapPin, Phone, Mail, Send, Navigation, ArrowRight } from '../lib/icons';
-import { SERVICE_TIMES } from '../lib/services';
+import { useServiceTimes } from '../lib/hooks/useServiceTimes';
 import { CHURCH, churchSetting } from '../lib/church';
 import { visibleSocialLinks } from '../lib/socials';
 import { IconBox } from '../components/IconBox';
@@ -38,6 +38,7 @@ function RevealSection({ children, className = '' }: { children: React.ReactNode
 export function ContactPage({ onNavigate }: ContactPageProps) {
   const { colorMode, toggleColorMode } = useDynamicTheme();
   const { addToast } = useToast();
+  const serviceTimes = useServiceTimes();
 
   // ── Data state ─────────────────────────────────────────────────
   const [settingsMap, setSettingsMap] = useState<Record<string, string>>({});
@@ -569,10 +570,10 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
             </button>
           </RevealSection>
           <div className="grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-4">
-            {SERVICE_TIMES.map(({ day, service, time, weekday }, i) => {
+            {serviceTimes.map(({ day, service, time, weekday }, i) => {
               const isToday = weekday === todayWeekday;
               return (
-                <RevealSection key={day} className={`reveal-delay-${i + 1}`}>
+                <RevealSection key={`${day}-${i}`} className={`reveal-delay-${i + 1}`}>
                   <div className={`h-full p-6 ${isToday ? 'bg-bg-elevated' : 'bg-bg-card'}`}>
                     <div className="flex items-start justify-between gap-3">
                       <span className="block h-1 w-10 bg-evangile-600" />

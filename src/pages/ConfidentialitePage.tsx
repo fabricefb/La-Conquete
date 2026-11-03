@@ -11,7 +11,7 @@ interface ConfidentialitePageProps {
   onNavigate: (page: Page) => void;
 }
 
-const UPDATED = '27 octobre 2026';
+const UPDATED = '2 novembre 2026';
 
 const SECTIONS: { title: string; body: string[] }[] = [
   {
@@ -41,11 +41,12 @@ const SECTIONS: { title: string; body: string[] }[] = [
     ],
   },
   {
-    title: '4. Connexion avec Google',
+    title: '4. Connexion avec Google ou Facebook',
     body: [
-      'Si vous choisissez « Continuer avec Google », Google nous transmet votre nom, votre adresse email et votre photo de profil, uniquement pour créer ou ouvrir votre compte.',
-      'Nous ne recevons jamais votre mot de passe Google et n’accédons à aucune autre donnée de votre compte Google (contacts, agenda, fichiers, messages).',
-      'Vous pouvez continuer à utiliser le site avec seulement votre numéro de téléphone, sans passer par Google.',
+      'Si vous choisissez « Continuer avec Google » ou « Continuer avec Facebook », le fournisseur nous transmet votre nom, votre adresse email et votre photo de profil, uniquement pour créer ou ouvrir votre compte.',
+      'Nous ne recevons jamais votre mot de passe Google ou Facebook et n’accédons à aucune autre donnée de ces comptes : ni contacts, ni agenda, ni fichiers, ni ami·es, ni publications, ni messages.',
+      'Nous lisons uniquement les vidéos et photos publiques de la page Facebook de l’église. Aucune information sur votre compte Facebook ne nous est transmise par ces publications.',
+      'Vous pouvez continuer à utiliser le site avec seulement votre numéro de téléphone, sans passer par Google ou Facebook.',
     ],
   },
   {
@@ -148,6 +149,22 @@ export function ConfidentialitePage({ onNavigate }: ConfidentialitePageProps) {
               </section>
             ))}
           </div>
+
+          <section className="reveal mt-12 border-t border-line pt-8">
+            <h2 className="font-serif text-xl font-semibold text-cream sm:text-2xl">
+              Supprimer vos données
+            </h2>
+            <p className="mt-4 text-sm leading-relaxed text-muted sm:text-[15px]">
+              Vous pouvez demander la suppression de votre compte et de vos données à tout moment.
+              Le détail de la procédure, ce qui est effacé et le délai de traitement sont sur la page{' '}
+              <a
+                href="/suppression-donnees"
+                className="text-cream underline decoration-cream/30 underline-offset-4 hover:decoration-cream"
+              >
+                Suppression de vos données
+              </a>.
+            </p>
+          </section>
 
           <section className="reveal mt-12 border-t border-line pt-8">
             <h2 className="font-serif text-xl font-semibold text-cream sm:text-2xl">

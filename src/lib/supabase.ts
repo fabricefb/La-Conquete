@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { isBeyondPublicWindow } from './archive';
 import {
   LocalQuery,
   isLocalBackendAvailable,
@@ -163,10 +164,24 @@ const facade = {
       if (isLocalBackendAvailable()) {
         return {
           data: { provider: credentials.provider, url: null },
-          error: { name: 'AuthError', message: "La connexion Google n'est disponible qu'en ligne." },
+          error: {
+            name: 'AuthError',
+            message: `La connexion ${credentials.provider === 'facebook' ? 'Facebook' : 'Google'} n'est disponible qu'en ligne.`,
+          },
         };
       }
       return cloudClient.auth.signInWithOAuth(credentials as never);
+    },
+    async updateUser(attributes: { password?: string; email?: string; data?: Record<string, unknown> }) {
+      /* Oublié dans la façade : `supabase.auth.updateUser` valait undefined et
+         levait « n'est pas une fonction » à chaque changement de mot de passe. */
+      if (localActive()) {
+        return {
+          data: { user: null },
+          error: { name: 'AuthError', message: "La modification du mot de passe nécessite un compte en ligne." },
+        };
+      }
+      return cloudClient.auth.updateUser(attributes as never);
     },
     async signOut() {
       if (localActive()) {
@@ -305,6 +320,51 @@ export async function fetchTable<T>(
   return (data ?? []) as T[];
 }
 
+// ─── Tolérance au schéma : la base peut être en retard sur le code ────
+/* Quand une colonne n'existe pas encore côté base (migration pas encore
+   exécutée), l'insertion échoue avec 42703 / PGRST204. On retire la
+   colonne fautive et on réessaie : le formulaire public ne casse jamais. */
+function missingColumn(err: { message?: string; code?: string } | null | undefined): string | null {
+  const msg = err?.message ?? '';
+  if (!msg) return null;
+  const col = msg.match(/'([a-zA-Z_]+)' column/)?.[1]          // PGRST204 (schema cache)
+    ?? msg.match(/column "?([a-zA-Z_]+)"? of relation/)?.[1];  // 42703 (Postgres)
+  return col ?? null;
+}
+
+export async function lenientInsert(
+  table: string,
+  payload: Record<string, unknown>,
+): Promise<{ error: string | null; dropped: string[] }> {
+  const row = { ...payload };
+  const dropped: string[] = [];
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { error } = await supabase.from(table).insert(row);
+    if (!error) return { error: null, dropped };
+    const col = missingColumn(error);
+    if (!col || !(col in row)) return { error: error.message || 'Envoi impossible', dropped };
+    delete row[col];
+    dropped.push(col);
+  }
+  return { error: 'Envoi impossible après plusieurs tentatives', dropped };
+}
+
+async function lenientUpdate(
+  table: string,
+  id: string,
+  payload: Record<string, unknown>,
+): Promise<{ error: { message: string } | null }> {
+  const row = { ...payload };
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { error } = await supabase.from(table).update(row).eq('id', id);
+    if (!error) return { error: null };
+    const col = missingColumn(error);
+    if (!col || !(col in row)) return { error: { message: error.message || 'Mise à jour impossible' } };
+    delete row[col];
+  }
+  return { error: { message: 'Mise à jour impossible après plusieurs tentatives' } };
+}
+
 // ─── Fetch helpers typed per table ───────────────────────────────
 export const db = {
   // Settings
@@ -398,7 +458,8 @@ export const db = {
       .eq('is_active', true)
       .order('sort_order');
     if (error) throw new Error(error.message);
-    return (data ?? []) as Testimonial[];
+    /* Les témoignages sortis de la fenêtre publique restent au back-office. */
+    return ((data ?? []) as Testimonial[]).filter((t) => !isBeyondPublicWindow(t.created_at));
   },
   async getAllTestimonials(): Promise<Testimonial[]> {
     return fetchTable<Testimonial>('testimonials', (q) => q.order('sort_order'));
@@ -446,13 +507,22 @@ export const db = {
 
   // Contact form submission
   async submitContactMessage(name: string, phone: string, email: string | null, visitorType: string | null, subject: string, message: string): Promise<void> {
-    const { error } = await supabase.from('contact_messages').insert({
-      name, phone, email: email?.trim() || '', subject, message,
-      visitor_type: visitorType || null,
+    const payload: Record<string, unknown> = {
+      name, email: email?.trim() || '', subject, message,
+      phone, visitor_type: visitorType || null,
       status: 'nouveau',
       created_at: new Date().toISOString(),
-    });
-    if (error) throw new Error(error.message);
+    };
+    let result = await lenientInsert('contact_messages', payload);
+    /* Colonne phone absente (base en retard) : le numéro passe dans le
+       message pour ne rien perdre. */
+    if (result.dropped.includes('phone')) {
+      const merged = phone.trim()
+        ? `Téléphone : ${phone.trim()}\n\n${message}`
+        : message;
+      result = await lenientInsert('contact_messages', { name, email: email?.trim() || '', subject, message: merged });
+    }
+    if (result.error) throw new Error(result.error);
   },
 
   // ── ERP: Departments ──────────────────────────────────────────
@@ -547,15 +617,44 @@ export const db = {
     const authorName = isAnonymous
       ? 'Anonyme'
       : (user!.user_metadata?.full_name || user!.email || 'Anonyme');
-    const { error } = await supabase
-      .from('prayer_requests').insert({
-        user_id: isAnonymous ? null : user!.id,
-        author_name: authorName,
-        content,
-        is_anonymous: isAnonymous,
-        is_confidential: isConfidential,
-      });
-    if (error) throw new Error(error.message);
+    const { error } = await lenientInsert('prayer_requests', {
+      user_id: isAnonymous ? null : user!.id,
+      author_name: authorName,
+      content,
+      is_anonymous: isAnonymous,
+      is_confidential: isConfidential,
+    });
+    if (error) throw new Error(error);
+  },
+
+  /* Formulaires publics (page d'accueil) : prière et témoignage passent
+     d'abord par la modération — visibilité par défaut « privée » et statut
+     « en attente », puis l'équipe publie depuis le back-office. */
+  async submitPublicPrayerRequest(input: { name: string; content: string; isAnonymous: boolean }): Promise<void> {
+    const user = (await supabase.auth.getUser()).data.user;
+    const { error } = await lenientInsert('prayer_requests', {
+      user_id: input.isAnonymous ? null : user?.id ?? null,
+      author_name: input.isAnonymous ? 'Anonyme' : (input.name.trim() || user?.user_metadata?.full_name || 'Anonyme'),
+      content: input.content.trim(),
+      is_anonymous: input.isAnonymous,
+      is_confidential: false,
+      status: 'received',
+      visibility: 'privee',
+    });
+    if (error) throw new Error(error);
+  },
+
+  async submitPublicTestimony(input: { name: string; content: string; isAnonymous: boolean }): Promise<void> {
+    const user = (await supabase.auth.getUser()).data.user;
+    const { error } = await lenientInsert('testimonials', {
+      author_name: input.isAnonymous ? 'Anonyme' : (input.name.trim() || user?.user_metadata?.full_name || 'Anonyme'),
+      content: input.content.trim(),
+      status: 'pending',
+      is_active: false,
+      is_anonymous: input.isAnonymous,
+      author_id: input.isAnonymous ? null : user?.id ?? null,
+    });
+    if (error) throw new Error(error);
   },
 
   // ── Pastors ──────────────────────────────────────────────────
@@ -673,27 +772,46 @@ export const db = {
   // MODULE 3 — Communication
   // ═══════════════════════════════════════════════
 
-  getPrayerRequests(status?: PrayerRequestStatus, visibility?: PrayerRequestVisibility) {
-    let q = supabase.from('prayer_requests').select('*').order('created_at', { ascending: false });
-    if (status) q = q.eq('status', status);
-    if (visibility) q = q.eq('visibility', visibility);
-    return fetchTable<PrayerRequest>(q);
+  async getPrayerRequests(status?: PrayerRequestStatus, visibility?: PrayerRequestVisibility) {
+    const rows = await fetchTable<PrayerRequest>(
+      supabase.from('prayer_requests').select('*').order('created_at', { ascending: false }),
+    );
+    /* Filtre de visibilité appliqué côté client : la colonne n'existe
+       peut-être pas encore (migration 35 non exécutée). */
+    return rows.filter((r) => {
+      if (status && r.status !== status) return false;
+      if (visibility) {
+        const vis = (r as Record<string, unknown>).visibility;
+        if (vis !== undefined && vis !== visibility) return false;
+      }
+      return true;
+    });
   },
 
-  upsertPrayerRequest(data: Partial<PrayerRequest>) {
-    if (data.id) return supabase.from('prayer_requests').update({ ...data, updated_at: new Date().toISOString() }).eq('id', data.id).select().single();
-    return supabase.from('prayer_requests').insert({ ...data, status: 'nouveau', prayer_count: 0, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }).select().single();
+  async upsertPrayerRequest(data: Partial<PrayerRequest>) {
+    const row = { ...data } as Record<string, unknown>;
+    if (row.id) {
+      const { id, ...updates } = row;
+      return lenientUpdate('prayer_requests', id as string, updates) as unknown as { data: PrayerRequest | null; error: { message: string } | null };
+    }
+    const { error, dropped } = await lenientInsert('prayer_requests', {
+      ...row,
+      status: 'nouveau',
+      prayer_count: 0,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    return { data: null, error: error ? { message: error } : null, dropped };
   },
 
-  updatePrayerRequestStatus(id: string, status: PrayerRequestStatus, response?: string, respondedBy?: string) {
-    const update: Record<string, any> = { status, updated_at: new Date().toISOString() };
+  async updatePrayerRequestStatus(id: string, status: PrayerRequestStatus, response?: string, respondedBy?: string) {
+    const update: Record<string, unknown> = { status, updated_at: new Date().toISOString() };
     if (response) { update.response = response; update.responded_by = respondedBy; update.responded_at = new Date().toISOString(); }
     if (status === 'en_priere') {
-      return supabase.from('prayer_requests').select('prayer_count').eq('id', id).single().then(({ data }) =>
-        supabase.from('prayer_requests').update({ ...update, prayer_count: (data?.prayer_count || 0) + 1 }).eq('id', id).select().single()
-      );
+      const { data } = await supabase.from('prayer_requests').select('prayer_count').eq('id', id).single();
+      update.prayer_count = ((data as { prayer_count?: number } | null)?.prayer_count || 0) + 1;
     }
-    return supabase.from('prayer_requests').update(update).eq('id', id).select().single();
+    return lenientUpdate('prayer_requests', id, update) as unknown as { data: PrayerRequest | null; error: { message: string } | null };
   },
 
   getCommunicationMessages(status?: string) {

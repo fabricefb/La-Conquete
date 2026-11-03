@@ -1,21 +1,24 @@
 import { useState, useEffect, useCallback } from 'react';
 import { db } from '../../../lib/supabase';
 import { useToast } from '../../../contexts/ToastContext';
-import { useDynamicTheme } from '../../../contexts/DynamicTheme';
+import { useDynamicTheme, applyPalette, loadThemeFonts } from '../../../contexts/DynamicTheme';
 import { Save, RotateCcw, Palette, Type, RectangleHorizontal, Square, Minus, Maximize, Loader2, Sparkles } from 'lucide-react';
 import type { ThemeSettings, ButtonStyle, CardStyle, BorderRadius } from '../../../types';
 
 // ─── Defaults ───────────────────────────────────────────────────
+// « default » = charte en ligne intacte (Bebas Neue + Poppins, boutons
+// et verres actuels). La charte repose sur le logo : rouge #E3221F,
+// marine #070932, accent bleu pâle #D8E3FB.
 const DEFAULT_THEME: ThemeSettings = {
   id: 1,
   primary_color: '#E3221F',
-  secondary_color: '#0F2147',
+  secondary_color: '#070932',
   accent_color: '#D8E3FB',
-  button_style: 'rounded',
-  card_style: 'glass',
-  border_radius: 'large',
-  title_font: 'Playfair Display',
-  body_font: 'Poppins',
+  button_style: 'default',
+  card_style: 'default',
+  border_radius: 'default',
+  title_font: 'default',
+  body_font: 'default',
   updated_at: new Date().toISOString(),
 };
 
@@ -32,80 +35,92 @@ const COLOR_PRESETS: ColorPreset[] = [
   {
     name: 'Conquête (défaut)',
     primary: '#E3221F',
-    secondary: '#0F2147',
+    secondary: '#070932',
     accent: '#D8E3FB',
-    preview: ['#E3221F', '#0F2147', '#D8E3FB'],
+    preview: ['#E3221F', '#070932', '#D8E3FB'],
   },
   {
     name: 'Bleu Royal',
-    primary: '#1E40AF',
-    secondary: '#0F172A',
-    accent: '#93C5FD',
-    preview: ['#1E40AF', '#0F172A', '#93C5FD'],
+    primary: '#3056D3',
+    secondary: '#0A1128',
+    accent: '#C7D7FB',
+    preview: ['#3056D3', '#0A1128', '#C7D7FB'],
   },
   {
     name: 'Bleu Ciel',
-    primary: '#0284C7',
-    secondary: '#0C4A6E',
-    accent: '#BAE6FD',
-    preview: ['#0284C7', '#0C4A6E', '#BAE6FD'],
+    primary: '#0E7EC7',
+    secondary: '#0B2949',
+    accent: '#CDE8FC',
+    preview: ['#0E7EC7', '#0B2949', '#CDE8FC'],
   },
   {
     name: 'Violet Spirituel',
-    primary: '#7C3AED',
-    secondary: '#1E1B4B',
-    accent: '#C4B5FD',
-    preview: ['#7C3AED', '#1E1B4B', '#C4B5FD'],
+    primary: '#6D28D9',
+    secondary: '#17123B',
+    accent: '#D9C9FD',
+    preview: ['#6D28D9', '#17123B', '#D9C9FD'],
   },
   {
     name: 'Vert Éternel',
-    primary: '#059669',
-    secondary: '#064E3B',
-    accent: '#A7F3D0',
-    preview: ['#059669', '#064E3B', '#A7F3D0'],
+    primary: '#047857',
+    secondary: '#062E23',
+    accent: '#C6F2DD',
+    preview: ['#047857', '#062E23', '#C6F2DD'],
   },
   {
     name: 'Or & Noir',
-    primary: '#D97706',
-    secondary: '#1C1917',
-    accent: '#FDE68A',
-    preview: ['#D97706', '#1C1917', '#FDE68A'],
+    primary: '#C9A227',
+    secondary: '#12100C',
+    accent: '#F6E7B2',
+    preview: ['#C9A227', '#12100C', '#F6E7B2'],
   },
   {
     name: 'Rose Grâce',
-    primary: '#DB2777',
-    secondary: '#1E1B2E',
-    accent: '#FBCFE8',
-    preview: ['#DB2777', '#1E1B2E', '#FBCFE8'],
+    primary: '#BE185D',
+    secondary: '#2A0E22',
+    accent: '#FBD0E3',
+    preview: ['#BE185D', '#2A0E22', '#FBD0E3'],
   },
   {
     name: 'Gris Moderne',
-    primary: '#475569',
-    secondary: '#0F172A',
-    accent: '#CBD5E1',
-    preview: ['#475569', '#0F172A', '#CBD5E1'],
+    primary: '#3F4A5A',
+    secondary: '#10151D',
+    accent: '#D3DAE3',
+    preview: ['#3F4A5A', '#10151D', '#D3DAE3'],
   },
 ];
 
 // ─── Font catalogues ────────────────────────────────────────────
-const TITLE_FONTS = [
-  'Playfair Display',
-  'Lora',
-  'Merriweather',
-  'DM Serif Display',
-  'Cormorant Garamond',
-] as const;
+// Familles premium, toutes lisibles en grand comme en corps de texte.
+// « default » = charte actuelle (Bebas Neue en titres, Poppins en corps) :
+// aucune police supplémentaire n'est chargée et le site reste tel quel.
+interface FontOption {
+  value: string;
+  label: string;
+  css: string;
+}
 
-const BODY_FONTS = [
-  'Poppins',
-  'DM Sans',
-  'Nunito',
-  'Source Sans 3',
-  'Outfit',
-] as const;
+const TITLE_FONTS: FontOption[] = [
+  { value: 'default', label: 'Charte actuelle — Bebas Neue', css: "'Bebas Neue', sans-serif" },
+  { value: 'Playfair Display', label: 'Playfair Display', css: "'Playfair Display', serif" },
+  { value: 'Cormorant Garamond', label: 'Cormorant Garamond', css: "'Cormorant Garamond', serif" },
+  { value: 'Marcellus', label: 'Marcellus', css: "'Marcellus', serif" },
+  { value: 'DM Serif Display', label: 'DM Serif Display', css: "'DM Serif Display', serif" },
+  { value: 'Fraunces', label: 'Fraunces', css: "'Fraunces', serif" },
+];
+
+const BODY_FONTS: FontOption[] = [
+  { value: 'default', label: 'Charte actuelle — Poppins', css: "'Poppins', sans-serif" },
+  { value: 'DM Sans', label: 'DM Sans', css: "'DM Sans', sans-serif" },
+  { value: 'Outfit', label: 'Outfit', css: "'Outfit', sans-serif" },
+  { value: 'Manrope', label: 'Manrope', css: "'Manrope', sans-serif" },
+  { value: 'Inter', label: 'Inter', css: "'Inter', sans-serif" },
+  { value: 'Source Sans 3', label: 'Source Sans 3', css: "'Source Sans 3', sans-serif" },
+];
 
 // ─── Border-radius map ──────────────────────────────────────────
 const RADIUS_MAP: Record<BorderRadius, string> = {
+  default: '—', // inutilisé : « Charte actuelle » retire la variable
   none: '0px',
   small: '4px',
   medium: '12px',
@@ -114,6 +129,7 @@ const RADIUS_MAP: Record<BorderRadius, string> = {
 };
 
 const RADIUS_LABELS: Record<BorderRadius, string> = {
+  default: 'Charte actuelle',
   none: 'Aucun',
   small: 'Petit',
   medium: 'Moyen',
@@ -123,6 +139,7 @@ const RADIUS_LABELS: Record<BorderRadius, string> = {
 
 // ─── Button style config ────────────────────────────────────────
 const BUTTON_STYLES: { value: ButtonStyle; label: string }[] = [
+  { value: 'default', label: 'Charte actuelle' },
   { value: 'pill', label: 'Pillule' },
   { value: 'rounded', label: 'Arrondi' },
   { value: 'sharp', label: 'Carré' },
@@ -132,6 +149,7 @@ const BUTTON_STYLES: { value: ButtonStyle; label: string }[] = [
 
 // ─── Card style config ──────────────────────────────────────────
 const CARD_STYLES: { value: CardStyle; label: string }[] = [
+  { value: 'default', label: 'Charte actuelle' },
   { value: 'glass', label: 'Verre' },
   { value: 'flat', label: 'Plat' },
   { value: 'bordered', label: 'Bordé' },
@@ -139,65 +157,42 @@ const CARD_STYLES: { value: CardStyle; label: string }[] = [
   { value: 'glass-bordered', label: 'Verre bordé' },
 ];
 
-// ─── Google Fonts loader ────────────────────────────────────────
-const FONT_LINK_ID = 'theme-tab-google-fonts';
-
-function loadGoogleFonts(titleFont: string, bodyFont: string): void {
-  const encodedTitle = titleFont.replace(/ /g, '+');
-  const encodedBody = bodyFont.replace(/ /g, '+');
-  const href = `https://fonts.googleapis.com/css2?family=${encodedTitle}:wght@400;500;600;700&family=${encodedBody}:wght@300;400;500;600;700&display=swap`;
-
-  let link = document.getElementById(FONT_LINK_ID) as HTMLLinkElement | null;
-  if (link) {
-    link.href = href;
-  } else {
-    link = document.createElement('link');
-    link.id = FONT_LINK_ID;
-    link.rel = 'stylesheet';
-    link.href = href;
-    document.head.appendChild(link);
-  }
-}
-
 // ─── CSS custom properties applier ──────────────────────────────
+/* Miroir des gardes de DynamicTheme.applyTheme : « default » retire la
+   variable pour que la charte en ligne reste intacte, et seules les
+   polices réellement choisies sont chargées. */
 function applyThemeToDOM(settings: ThemeSettings): void {
   const style = document.documentElement.style;
+
+  applyPalette(style, settings);
 
   style.setProperty('--custom-primary', settings.primary_color);
   style.setProperty('--custom-secondary', settings.secondary_color);
   style.setProperty('--custom-accent', settings.accent_color);
-  style.setProperty('--custom-btn-style', settings.button_style);
-  style.setProperty('--custom-card-style', settings.card_style);
-  style.setProperty('--custom-radius', RADIUS_MAP[settings.border_radius]);
-  style.setProperty('--custom-title-font', settings.title_font);
-  style.setProperty('--custom-body-font', settings.body_font);
+  if (settings.button_style === 'default') style.removeProperty('--custom-btn-style');
+  else style.setProperty('--custom-btn-style', settings.button_style);
+  if (settings.card_style === 'default') style.removeProperty('--custom-card-style');
+  else style.setProperty('--custom-card-style', settings.card_style);
+  if (settings.border_radius === 'default') style.removeProperty('--custom-radius');
+  else style.setProperty('--custom-radius', RADIUS_MAP[settings.border_radius]);
+  if (settings.title_font === 'default') style.removeProperty('--custom-title-font');
+  else style.setProperty('--custom-title-font', settings.title_font);
+  if (settings.body_font === 'default') style.removeProperty('--custom-body-font');
+  else style.setProperty('--custom-body-font', settings.body_font);
   style.setProperty('--custom-theme-active', '1');
 
-  loadGoogleFonts(settings.title_font, settings.body_font);
-}
-
-function clearThemeFromDOM(): void {
-  const style = document.documentElement.style;
-  const vars = [
-    '--custom-primary',
-    '--custom-secondary',
-    '--custom-accent',
-    '--custom-btn-style',
-    '--custom-card-style',
-    '--custom-radius',
-    '--custom-title-font',
-    '--custom-body-font',
-    '--custom-theme-active',
-  ] as const;
-  for (const v of vars) {
-    style.removeProperty(v);
-  }
+  const fontsToLoad: string[] = [];
+  if (settings.title_font !== 'default') fontsToLoad.push(settings.title_font);
+  if (settings.body_font !== 'default') fontsToLoad.push(settings.body_font);
+  loadThemeFonts(fontsToLoad);
 }
 
 // ─── Helper: get button preview classes ─────────────────────────
 function getButtonPreviewClasses(style: ButtonStyle): string {
   const base = 'px-5 py-2 text-sm font-medium transition-all';
   switch (style) {
+    case 'default': // charte en ligne : angle droit, aplat brand
+      return `${base} rounded-none bg-evangile-600 text-white hover:brightness-110`;
     case 'pill':
       return `${base} rounded-full bg-gradient-to-r from-evangile-400 to-accent-700 text-charcoal-900 hover:from-evangile-300 hover:to-evangile-600`;
     case 'rounded':
@@ -216,6 +211,7 @@ function getButtonPreviewClasses(style: ButtonStyle): string {
 // ─── Helper: get card preview classes ───────────────────────────
 function getCardPreviewClasses(style: CardStyle): string {
   switch (style) {
+    case 'default': // charte en ligne = verre
     case 'glass':
       return 'glass p-4 text-sm';
     case 'flat':
@@ -352,6 +348,11 @@ export function ThemeTab() {
             <Sparkles className="h-4 w-4 text-cream/50" />
             <label className="text-sm font-medium text-cream/70">Modèles de couleurs</label>
           </div>
+          <p className="mb-3 text-xs text-muted">
+            La couleur principale colore filets, libellés et boutons ; la
+            secondaire, les fonds marine ; l&apos;accent, les teintes douces.
+            Enregistrez pour appliquer au site public.
+          </p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {COLOR_PRESETS.map((preset) => {
               const isActive =
@@ -533,6 +534,11 @@ export function ThemeTab() {
           <h2 className="font-serif text-xl font-semibold text-cream">Style des boutons</h2>
         </div>
 
+        <p className="mb-4 text-xs text-muted">
+          « Charte actuelle » conserve le site tel qu&apos;il est en ligne :
+          boutons à angles droits sur aplat rouge et cartes en verre dépoli.
+          Les autres styles s&apos;appliquent à tout le site après enregistrement.
+        </p>
         <div className="flex flex-wrap gap-4">
           {BUTTON_STYLES.map(({ value, label }) => {
             const isSelected = localSettings.button_style === value;
@@ -576,7 +582,7 @@ export function ThemeTab() {
           <h2 className="font-serif text-xl font-semibold text-cream">Style des cartes</h2>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
           {CARD_STYLES.map(({ value, label }) => {
             const isSelected = localSettings.card_style === value;
             return (
@@ -643,7 +649,7 @@ export function ThemeTab() {
                       ? 'ring-2 ring-accent-500 ring-offset-2 ring-offset-bg'
                       : ''
                   }`}
-                  style={{ borderRadius: RADIUS_MAP[radius] }}
+                  style={{ borderRadius: radius === 'default' ? '2px' : RADIUS_MAP[radius] }}
                 />
                 <span
                   className={`text-xs font-medium transition-colors ${
@@ -653,7 +659,7 @@ export function ThemeTab() {
                   {RADIUS_LABELS[radius]}
                 </span>
                 <span className="text-[10px] text-muted/60 font-mono">
-                  {RADIUS_MAP[radius]}
+                  {radius === 'default' ? 'site tel quel' : RADIUS_MAP[radius]}
                 </span>
               </button>
             );
@@ -667,6 +673,11 @@ export function ThemeTab() {
           <Type className="h-5 w-5 text-accent-400" />
           <h2 className="font-serif text-xl font-semibold text-cream">Polices</h2>
         </div>
+        <p className="mb-5 text-xs text-muted">
+          « Charte actuelle » garde Bebas Neue en titres et Poppins en corps —
+          aucune police supplémentaire n&apos;est chargée. Les familles proposées
+          sont toutes optimisées pour la lisibilité à l&apos;écran.
+        </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-6">
           {/* Title font select */}
@@ -680,11 +691,14 @@ export function ThemeTab() {
               className="input-surface w-full px-4 py-2.5 text-sm appearance-none cursor-pointer"
             >
               {TITLE_FONTS.map((font) => (
-                <option key={font} value={font} style={{ fontFamily: font }}>
-                  {font}
+                <option key={font.value} value={font.value}>
+                  {font.label}
                 </option>
               ))}
             </select>
+            <p className="mt-1.5 text-[11px] text-muted">
+              S&apos;applique aux grands titres du site vitrine.
+            </p>
           </div>
 
           {/* Body font select */}
@@ -698,11 +712,14 @@ export function ThemeTab() {
               className="input-surface w-full px-4 py-2.5 text-sm appearance-none cursor-pointer"
             >
               {BODY_FONTS.map((font) => (
-                <option key={font} value={font} style={{ fontFamily: font }}>
-                  {font}
+                <option key={font.value} value={font.value}>
+                  {font.label}
                 </option>
               ))}
             </select>
+            <p className="mt-1.5 text-[11px] text-muted">
+              S&apos;applique aux textes courants du site vitrine.
+            </p>
           </div>
         </div>
 
@@ -713,12 +730,12 @@ export function ThemeTab() {
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {TITLE_FONTS.map((font) => {
-              const isSelected = localSettings.title_font === font;
+              const isSelected = localSettings.title_font === font.value;
               return (
                 <button
-                  key={font}
+                  key={font.value}
                   type="button"
-                  onClick={() => updateField('title_font', font)}
+                  onClick={() => updateField('title_font', font.value)}
                   className={`p-3 rounded-xl text-left transition-all duration-200 focus:outline-none ${
                     isSelected
                       ? 'bg-accent-400/10 ring-1 ring-accent-500/40'
@@ -728,16 +745,15 @@ export function ThemeTab() {
                   <span
                     className={`block text-lg truncate ${isSelected ? 'text-cream' : 'text-cream/60'}`}
                     style={{
-                      fontFamily: `'${font}', serif`,
-                      fontWeight: 600,
-                      opacity: fontsLoaded ? 1 : 0,
+                      fontFamily: font.css,
+                      opacity: fontsLoaded || font.value === 'default' ? 1 : 0,
                       transition: 'opacity 0.3s ease',
                     }}
                   >
-                    {font}
+                    Église La Conquête
                   </span>
                   <span className="block text-[10px] text-muted mt-0.5">
-                    Lorem ipsum dolor sit amet
+                    {font.label}
                   </span>
                 </button>
               );
@@ -752,12 +768,12 @@ export function ThemeTab() {
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {BODY_FONTS.map((font) => {
-              const isSelected = localSettings.body_font === font;
+              const isSelected = localSettings.body_font === font.value;
               return (
                 <button
-                  key={font}
+                  key={font.value}
                   type="button"
-                  onClick={() => updateField('body_font', font)}
+                  onClick={() => updateField('body_font', font.value)}
                   className={`p-3 rounded-xl text-left transition-all duration-200 focus:outline-none ${
                     isSelected
                       ? 'bg-accent-400/10 ring-1 ring-accent-500/40'
@@ -767,18 +783,18 @@ export function ThemeTab() {
                   <span
                     className={`block text-sm truncate ${isSelected ? 'text-cream' : 'text-cream/60'}`}
                     style={{
-                      fontFamily: `'${font}', sans-serif`,
-                      opacity: fontsLoaded ? 1 : 0,
+                      fontFamily: font.css,
+                      opacity: fontsLoaded || font.value === 'default' ? 1 : 0,
                       transition: 'opacity 0.3s ease',
                     }}
                   >
-                    {font}
+                    {font.label}
                   </span>
                   <span
                     className="block text-[11px] text-muted mt-0.5 leading-tight"
-                    style={{ fontFamily: `'${font}', sans-serif` }}
+                    style={{ fontFamily: font.css }}
                   >
-                    Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+                    Nous sommes une communauté de foi vivante, engagée à servir Dieu.
                   </span>
                 </button>
               );
@@ -795,8 +811,8 @@ export function ThemeTab() {
             <h3
               className="text-2xl font-semibold text-cream mb-2"
               style={{
-                fontFamily: `'${localSettings.title_font}', serif`,
-                opacity: fontsLoaded ? 1 : 0,
+                fontFamily: TITLE_FONTS.find((f) => f.value === localSettings.title_font)?.css ?? TITLE_FONTS[0].css,
+                opacity: fontsLoaded || localSettings.title_font === 'default' ? 1 : 0,
                 transition: 'opacity 0.3s ease',
               }}
             >
@@ -805,8 +821,8 @@ export function ThemeTab() {
             <p
               className="text-sm text-cream/70 leading-relaxed"
               style={{
-                fontFamily: `'${localSettings.body_font}', sans-serif`,
-                opacity: fontsLoaded ? 1 : 0,
+                fontFamily: BODY_FONTS.find((f) => f.value === localSettings.body_font)?.css ?? BODY_FONTS[0].css,
+                opacity: fontsLoaded || localSettings.body_font === 'default' ? 1 : 0,
                 transition: 'opacity 0.3s ease',
               }}
             >

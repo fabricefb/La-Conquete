@@ -1,8 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useToast } from '../../../contexts/ToastContext';
-import { Save, ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
+import { Save, ChevronDown, ChevronRight, Loader2, Plus, Trash2 } from 'lucide-react';
 import { SOCIAL_NETWORKS } from '../../../lib/socials';
+import { SERVICE_TIMES, SERVICE_TIMES_SETTING_KEY } from '../../../lib/services';
+import { invalidateServiceTimes } from '../../../lib/hooks/useServiceTimes';
+import {
+  CHURCH,
+  GIVING_ACCOUNTS,
+  GIVING_ACCOUNTS_SETTING_KEY,
+} from '../../../lib/church';
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -20,12 +27,239 @@ interface SiteSetting {
 
 const CATEGORY_META: Record<string, { label: string; icon: string }> = {
   general: { label: 'Général', icon: '⚙️' },
+  calendar: { label: 'Horaires des cultes', icon: '🕑' },
   contact: { label: 'Contact', icon: '📍' },
+  giving: { label: 'Dons', icon: '💛' },
   social: { label: 'Réseaux sociaux', icon: '🔗' },
   seo: { label: 'SEO', icon: '🔍' },
 };
 
-const CATEGORY_ORDER = ['general', 'contact', 'social', 'seo'];
+const CATEGORY_ORDER = ['general', 'calendar', 'contact', 'giving', 'social', 'seo'];
+
+/* ─── Éditeurs dédiés : horaires et comptes de don ─────────────────── */
+
+interface ServiceRow {
+  day: string;
+  service: string;
+  time: string;
+  start: string;
+}
+
+const DEFAULT_SERVICE_ROWS: ServiceRow[] = SERVICE_TIMES.map(
+  ({ day, service, time, start }) => ({ day, service, time, start }),
+);
+
+function readServiceRows(raw: string): ServiceRow[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.map((row) => {
+        const r = (row ?? {}) as Record<string, unknown>;
+        return {
+          day: typeof r.day === 'string' ? r.day : '',
+          service: typeof r.service === 'string' ? r.service : '',
+          time: typeof r.time === 'string' ? r.time : '',
+          start: typeof r.start === 'string' ? r.start : '',
+        };
+      });
+    }
+  } catch {
+    /* repli sur le programme officiel */
+  }
+  return DEFAULT_SERVICE_ROWS.map((r) => ({ ...r }));
+}
+
+function ServiceTimesEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const rows = readServiceRows(value);
+  const commit = (next: ServiceRow[]) => onChange(JSON.stringify(next, null, 2));
+  const patch = (index: number, field: keyof ServiceRow, next: string) =>
+    commit(rows.map((row, i) => (i === index ? { ...row, [field]: next } : row)));
+
+  const inputClass = 'input-surface w-full px-3 py-2 text-sm';
+
+  return (
+    <div className="space-y-2">
+      <div className="hidden gap-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted sm:grid sm:grid-cols-[1fr_1.5fr_1fr_110px_36px]">
+        <span>Jour</span>
+        <span>Culte</span>
+        <span>Horaires affichés</span>
+        <span>Début</span>
+        <span />
+      </div>
+      {rows.map((row, i) => (
+        <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1.5fr_1fr_110px_36px]">
+          <input
+            value={row.day}
+            onChange={(e) => patch(i, 'day', e.target.value)}
+            placeholder="Dimanche"
+            className={inputClass}
+            aria-label="Jour"
+          />
+          <input
+            value={row.service}
+            onChange={(e) => patch(i, 'service', e.target.value)}
+            placeholder="Culte Principal"
+            className={inputClass}
+            aria-label="Nom du culte"
+          />
+          <input
+            value={row.time}
+            onChange={(e) => patch(i, 'time', e.target.value)}
+            placeholder="08h00 – 10h30"
+            className={inputClass}
+            aria-label="Horaires affichés"
+          />
+          <input
+            type="time"
+            value={row.start}
+            onChange={(e) => patch(i, 'start', e.target.value)}
+            className={inputClass}
+            aria-label="Heure de début"
+          />
+          <button
+            type="button"
+            onClick={() => commit(rows.filter((_, index) => index !== i))}
+            className="inline-flex h-[38px] w-9 items-center justify-center rounded-lg border border-line text-muted transition hover:border-evangile-600 hover:text-evangile-600"
+            aria-label="Supprimer cet horaire"
+          >
+            <Trash2 size={15} />
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => commit([...rows, { day: '', service: '', time: '', start: '' }])}
+        className="inline-flex items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2 text-xs font-medium text-muted transition hover:border-evangile-600 hover:text-evangile-600"
+      >
+        <Plus size={14} /> Ajouter un horaire
+      </button>
+      <p className="text-[11px] text-muted/60">
+        L’ordre ci-dessus est celui du site. Le jour doit être écrit en toutes lettres
+        (Dimanche, Lundi…) pour que le compte à rebours soit juste.
+      </p>
+    </div>
+  );
+}
+
+interface GivingRow {
+  label: string;
+  value: string;
+}
+
+const DEFAULT_GIVING_ROWS: GivingRow[] = GIVING_ACCOUNTS.map(({ label, value }) => ({ label, value }));
+
+function readGivingRows(raw: string): GivingRow[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.map((row) => {
+        const r = (row ?? {}) as Record<string, unknown>;
+        return {
+          label: typeof r.label === 'string' ? r.label : '',
+          value: typeof r.value === 'string' ? r.value : '',
+        };
+      });
+    }
+  } catch {
+    /* repli sur les comptes officiels */
+  }
+  return DEFAULT_GIVING_ROWS.map((r) => ({ ...r }));
+}
+
+function GivingAccountsEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const rows = readGivingRows(value);
+  const commit = (next: GivingRow[]) => onChange(JSON.stringify(next, null, 2));
+  const patch = (index: number, field: keyof GivingRow, next: string) =>
+    commit(rows.map((row, i) => (i === index ? { ...row, [field]: next } : row)));
+
+  return (
+    <div className="space-y-2">
+      {rows.map((row, i) => (
+        <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-[1.2fr_1fr_36px]">
+          <input
+            value={row.label}
+            onChange={(e) => patch(i, 'label', e.target.value)}
+            placeholder="Equity BCDC — USD"
+            className="input-surface w-full px-3 py-2 text-sm"
+            aria-label="Libellé du compte"
+          />
+          <input
+            value={row.value}
+            onChange={(e) => patch(i, 'value', e.target.value)}
+            placeholder="Numéro de compte ou numéro Mobile Money"
+            className="input-surface w-full px-3 py-2 text-sm font-mono"
+            aria-label="Numéro du compte"
+          />
+          <button
+            type="button"
+            onClick={() => commit(rows.filter((_, index) => index !== i))}
+            className="inline-flex h-[38px] w-9 items-center justify-center rounded-lg border border-line text-muted transition hover:border-evangile-600 hover:text-evangile-600"
+            aria-label="Supprimer ce compte"
+          >
+            <Trash2 size={15} />
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => commit([...rows, { label: '', value: '' }])}
+        className="inline-flex items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2 text-xs font-medium text-muted transition hover:border-evangile-600 hover:text-evangile-600"
+      >
+        <Plus size={14} /> Ajouter un compte
+      </button>
+    </div>
+  );
+}
+
+/* Réglages toujours proposés, même avant leur premier enregistrement :
+   les valeurs ci-dessous sont les données réelles du site. */
+const DEFAULT_SETTING_ROWS: Array<Omit<SiteSetting, 'id' | 'updated_at'>> = [
+  {
+    key: 'vision',
+    value: CHURCH.vision,
+    label: 'Devise de l’église',
+    description: 'Affichée sur « Qui sommes-nous » et « Missions & extensions ».',
+    type: 'text',
+    category: 'general',
+    sort_order: 40,
+  },
+  {
+    key: 'vision_reference',
+    value: CHURCH.visionReference,
+    label: 'Référence biblique de la devise',
+    description: 'Ex. Psaumes 2:8.',
+    type: 'text',
+    category: 'general',
+    sort_order: 50,
+  },
+  {
+    key: SERVICE_TIMES_SETTING_KEY,
+    value: JSON.stringify(
+      SERVICE_TIMES.map(({ day, service, time, start }) => ({ day, service, time, start })),
+      null,
+      2,
+    ),
+    label: 'Programme hebdomadaire',
+    description:
+      'Affiché sur l’accueil, Activités, Contact et le pied de page. L’heure de début sert au compte à rebours.',
+    type: 'json',
+    category: 'calendar',
+    sort_order: 160,
+  },
+  {
+    key: GIVING_ACCOUNTS_SETTING_KEY,
+    value: JSON.stringify(
+      GIVING_ACCOUNTS.map(({ label, value }) => ({ label, value })),
+      null,
+      2,
+    ),
+    label: 'Comptes de don',
+    description: 'Affichés sur la page « Faire un don ».',
+    type: 'json',
+    category: 'giving',
+    sort_order: 170,
+  },
+];
 
 // ─── Component ──────────────────────────────────────────────────────
 
@@ -79,7 +313,11 @@ export function SettingsTab() {
           updated_at: new Date().toISOString(),
         }));
 
-      const allRows = [...rows, ...socialRows];
+      const defaultRows: SiteSetting[] = DEFAULT_SETTING_ROWS
+        .filter((r) => !existingKeys.has(r.key))
+        .map((r) => ({ ...r, id: `default-${r.key}`, updated_at: new Date().toISOString() }));
+
+      const allRows = [...rows, ...socialRows, ...defaultRows];
       setSettings(allRows);
       setPersistedKeys(existingKeys);
 
@@ -168,6 +406,7 @@ export function SettingsTab() {
       addToast('Paramètres sauvegardés avec succès', 'success');
       setOriginalValues({ ...formValues });
       setPersistedKeys((prev) => new Set([...prev, ...keys]));
+      if (keys.includes(SERVICE_TIMES_SETTING_KEY)) invalidateServiceTimes();
     } else {
       addToast(
         `${failed.length} paramètre(s) n'ont pas pu être sauvegardés`,
@@ -212,6 +451,24 @@ export function SettingsTab() {
 
   const renderInput = (setting: SiteSetting) => {
     const val = formValues[setting.key] ?? '';
+
+    if (setting.key === SERVICE_TIMES_SETTING_KEY) {
+      return (
+        <ServiceTimesEditor
+          value={val}
+          onChange={(next) => handleChange(setting.key, next)}
+        />
+      );
+    }
+
+    if (setting.key === GIVING_ACCOUNTS_SETTING_KEY) {
+      return (
+        <GivingAccountsEditor
+          value={val}
+          onChange={(next) => handleChange(setting.key, next)}
+        />
+      );
+    }
 
     switch (setting.type) {
       case 'text':
@@ -288,7 +545,7 @@ export function SettingsTab() {
             Paramètres globaux
           </h2>
           <p className="mt-1 text-xs text-muted">
-            Informations de l'église, contact, réseaux sociaux et SEO.
+            Informations de l'église, horaires des cultes, dons, contact, réseaux sociaux et SEO.
             Les images sont gérées dans chaque page via « Page d'accueil » ou « Constructeur ».
           </p>
         </div>

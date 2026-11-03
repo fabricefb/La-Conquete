@@ -23,6 +23,67 @@ export const SERVICE_TIMES: readonly ServiceTime[] = [
   { day: 'Samedi', weekday: 6, service: 'Génération Espoir — Culte de la jeunesse', time: '14h30 – 17h00', start: '14:30' },
 ] as const;
 
+/** Clé `site_settings` où le back-office enregistre le programme hebdomadaire. */
+export const SERVICE_TIMES_SETTING_KEY = 'service_times';
+
+const FR_DAY_WEEKDAY: Record<string, number> = {
+  dimanche: 0,
+  lundi: 1,
+  mardi: 2,
+  mercredi: 3,
+  jeudi: 4,
+  vendredi: 5,
+  samedi: 6,
+};
+
+function normalizeDay(value: string): number | null {
+  const key = value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)[0];
+  return key in FR_DAY_WEEKDAY ? FR_DAY_WEEKDAY[key] : null;
+}
+
+function isClock(value: unknown): value is string {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+/**
+ * Programme hebdomadaire saisi au back-office : `[{ day, service, time, start }]`.
+ * Toute entrée incomplète est ignorée ; un réglage vide ou invalide laisse le
+ * programme par défaut ci-dessus, pour qu'un enregistrement partiel ne vide
+ * jamais l'agenda du site.
+ */
+export function parseServiceTimes(raw: string | null | undefined): ServiceTime[] {
+  if (!raw || !raw.trim()) return [...SERVICE_TIMES];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [...SERVICE_TIMES];
+  }
+  if (!Array.isArray(parsed)) return [...SERVICE_TIMES];
+
+  const rows: ServiceTime[] = [];
+  for (const entry of parsed) {
+    if (!entry || typeof entry !== 'object') continue;
+    const row = entry as Record<string, unknown>;
+    const day = typeof row.day === 'string' ? row.day.trim() : '';
+    const service = typeof row.service === 'string' ? row.service.trim() : '';
+    const time = typeof row.time === 'string' ? row.time.trim() : '';
+    const start = isClock(row.start) ? row.start : '';
+    const weekday = normalizeDay(day) ?? (typeof row.weekday === 'number' ? row.weekday : null);
+    if (!day || !service || !time || !start || weekday === null) continue;
+    if (weekday < 0 || weekday > 6) continue;
+    rows.push({ day, weekday, service, time, start });
+  }
+
+  return rows.length > 0 ? rows : [...SERVICE_TIMES];
+}
+
+
 export interface NextService extends ServiceTime {
   at: Date;
 }
@@ -45,7 +106,10 @@ function lubumbashiParts(from: Date) {
 }
 
 /** Prochaine occurrence d'un culte à partir de `from` (inclusive). */
-export function getNextService(from: Date = new Date()): NextService {
+export function getNextService(
+  from: Date = new Date(),
+  times: readonly ServiceTime[] = SERVICE_TIMES,
+): NextService {
   const local = lubumbashiParts(from);
   const nowLocalMs = Date.UTC(
     local.year,
@@ -59,7 +123,7 @@ export function getNextService(from: Date = new Date()): NextService {
 
   let best: NextService | null = null;
 
-  for (const s of SERVICE_TIMES) {
+  for (const s of times) {
     const [h, m] = s.start.split(':').map(Number);
     const dayDelta = (s.weekday - local.weekday + 7) % 7;
     let candidateLocalMs = Date.UTC(local.year, local.month, local.date + dayDelta, h, m, 0, 0);

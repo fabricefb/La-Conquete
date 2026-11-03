@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useToast } from '../../../contexts/ToastContext';
+import { applyAnimationSettings } from '../../../contexts/AnimationProvider';
 import { Clock, Zap, Eye, EyeOff, Save, RotateCcw, Loader2, Play, Square } from 'lucide-react';
 
 // ─── Types ───────────────────────────────────────────────────────
@@ -20,8 +21,6 @@ interface AnimationSettings {
   // Toggles
   scrollReveal: boolean;
   hoverEffects: boolean;
-  parallax: boolean;
-  particles: boolean;
 }
 
 /** Option de courbe d'easing pour les sélecteurs */
@@ -41,8 +40,6 @@ const DEFAULT_SETTINGS: AnimationSettings = {
   hoverEasing: 'cubic-bezier(0.22, 1, 0.36, 1)',
   scrollReveal: true,
   hoverEffects: true,
-  parallax: false,
-  particles: false,
 };
 
 // ─── Catalogue des courbes d'easing ──────────────────────────────
@@ -97,7 +94,7 @@ const DURATION_SLIDERS: SliderConfig[] = [
     max: 1.5,
     step: 0.1,
     unit: 's',
-    cssVar: '', // Non exposé en CSS var
+    cssVar: '--anim-page-duration',
   },
   {
     key: 'marqueeDuration',
@@ -113,7 +110,7 @@ const DURATION_SLIDERS: SliderConfig[] = [
 // ─── Configuration des toggles ───────────────────────────────────
 
 interface ToggleConfig {
-  key: keyof Pick<AnimationSettings, 'scrollReveal' | 'hoverEffects' | 'parallax' | 'particles'>;
+  key: keyof Pick<AnimationSettings, 'scrollReveal' | 'hoverEffects'>;
   label: string;
   description: string;
 }
@@ -122,22 +119,12 @@ const TOGGLE_CONFIGS: ToggleConfig[] = [
   {
     key: 'scrollReveal',
     label: 'Révélation au défilement',
-    description: 'Les éléments apparaissent progressivement lors du défilement',
+    description: 'Désactivé : les blocs restent visibles, sans fondu ni cascade',
   },
   {
     key: 'hoverEffects',
     label: 'Effets au survol',
-    description: 'Animations interactives lors du passage de la souris',
-  },
-  {
-    key: 'parallax',
-    label: 'Effet parallaxe',
-    description: 'Mouvement de profondeur sur les arrière-plans',
-  },
-  {
-    key: 'particles',
-    label: 'Animations de particules',
-    description: 'Particules décoratives en arrière-plan',
+    description: 'Désactivé : plus de zoom ni d\u2019élévation sur cartes, vignettes et menu',
   },
 ];
 
@@ -222,12 +209,7 @@ export function AnimationsTab() {
 
   // ── Application des variables CSS sur le document ──
   const applyCSSVariables = useCallback((s: AnimationSettings) => {
-    const root = document.documentElement.style;
-    root.setProperty('--anim-reveal-duration', `${s.revealDuration}s`);
-    root.setProperty('--anim-hover-duration', `${s.hoverDuration}s`);
-    root.setProperty('--anim-reveal-ease', s.revealEasing);
-    root.setProperty('--anim-hover-ease', s.hoverEasing);
-    root.setProperty('--anim-marquee-duration', `${s.marqueeDuration}s`);
+    applyAnimationSettings(s as unknown as Record<string, unknown>);
   }, []);
 
   // ── Enregistrement dans Supabase ──
@@ -494,6 +476,11 @@ export function AnimationsTab() {
             Activation des effets
           </h2>
         </div>
+
+        <p className="mb-5 text-xs text-muted">
+          Ces interrupteurs pilotent le site public : révélation au défilement
+          et effets de survol des cartes, vignettes et du menu.
+        </p>
 
         <div className="space-y-4">
           {TOGGLE_CONFIGS.map((toggle) => {

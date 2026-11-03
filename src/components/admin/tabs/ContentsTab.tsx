@@ -4,18 +4,35 @@ import { useToast } from '../../../contexts/ToastContext';
 import { useAdminAccess } from '../../../contexts/AdminAccessContext';
 import ImageUpload from '../ImageUpload';
 import { ImageListField } from '../ImageListField';
+import { HeroSlidesEditor } from '../HeroSlidesEditor';
 import {
   Save, Plus, Trash2, X, ChevronRight,
   Loader2, Home, Info, Flame, Compass, Quote, Users,
   MessageSquare, Calendar, Radio, Video, Building2,
   Megaphone, Heart, MapPin, BookOpen, Eye, Newspaper, Mic,
+  AlertTriangle,
 } from 'lucide-react';
 import { CHURCH } from '../../../lib/church';
+import { SIGNATURE_FONT_SUGGESTIONS, VERSE_FONT_SUGGESTIONS, ensureVerseFont } from '../../../lib/verseDay';
 type IconComponent = React.ComponentType<any>;
+
+/** Aperçu vivant de la police choisie (les familles Google sont chargées à la volée). */
+function FontPreview({ font, text }: { font: string; text: string }) {
+  const family = font.trim();
+  useEffect(() => {
+    if (family) void ensureVerseFont(family);
+  }, [family]);
+  if (!family) return null;
+  return (
+    <p className="mt-1.5 text-xl text-cream" style={{ fontFamily: `"${family}", cursive` }}>
+      {text}
+    </p>
+  );
+}
 
 // ─── Types ──────────────────────────────────────────────────────────
 
-type ContentType = 'text' | 'html' | 'image_url' | 'url';
+type ContentType = 'text' | 'html' | 'image_url' | 'url' | 'font';
 
 interface PageContent {
   id: string;
@@ -57,10 +74,11 @@ export const PAGES: PageDef[] = [
       { key: 'agenda', label: 'Événements — À ne pas manquer', icon: Calendar, description: 'Affiche du marathon (photo/PDF converti en image), dates, textes et en-tête du carrousel' },
       { key: 'services', label: 'Photos des cultes hebdomadaires', icon: Calendar, description: 'Photo de fond de chaque culte dans le carrousel (dimanche, mercredi, vendredi, samedi)' },
       { key: 'pillars', label: 'Trois Piliers', icon: Flame, description: 'Foi, Communauté, Mission' },
-      { key: 'pastor_word', label: 'Mot du pasteur', icon: Users, description: 'Portrait (photo modifiable), signature (image modifiable), textes et citation' },
+      { key: 'pastor_word', label: 'Mot du pasteur', icon: Users, description: 'Bande éditoriale deux colonnes : portrait sans cadre sur lueur, mot fantôme, motif, liste à filets, signature et CTA' },
       { key: 'firstvisit', label: 'Premier dimanche', icon: Calendar, description: 'Photo (modifiable), horaires réels et coordonnées' },
       { key: 'news', label: 'Dernières nouvelles', icon: Newspaper, description: 'Titre et sous-titre de la section actualités' },
       { key: 'cta_map', label: 'CTA & Carte', icon: MapPin, description: 'Texte du CTA en superposition sur la carte' },
+      { key: 'faq', label: 'Questions fréquentes', icon: MessageSquare, description: 'En-tête, questions/réponses et engagements de réassurance' },
       { key: 'explore', label: 'Explorer — Découvrez nos activités', icon: Eye, description: 'Titre, sous-titre et description de la section Explorer. Pour modifier les cartes (miniatures, liens), utilisez l\'onglet « Cartes Explorer »' },
       { key: 'about', label: 'Qui sommes-nous (ancien)', icon: Info, description: 'Textes, photo (miniature modifiable) et citation' },
       { key: 'quote', label: 'Citation biblique', icon: Quote, description: 'Texte et référence' },
@@ -298,6 +316,7 @@ export const SEEDS: Record<string, Record<string, SeedField[]>> = {
       { field_key: 'title_line1', label: 'Titre ligne 1', type: 'text', value: 'La Conquête' },
       { field_key: 'title_line2', label: 'Titre ligne 2', type: 'text', value: 'des Âmes' },
       { field_key: 'subtitle', label: 'Sous-titre', type: 'text', value: `Église Évangélique La Conquête — ${CHURCH.address.city}, ${CHURCH.address.country}` },
+      { field_key: 'positioning', label: 'Paragraphe de positionnement', type: 'text', value: "Église évangélique à Lubumbashi depuis 2004. Un culte le dimanche, une Parole enseignée sans détour, une équipe pastorale présente." },
       { field_key: 'bible_verse', label: 'Verset biblique (typing)', type: 'text', value: 'Psaumes 2:8 — "Demande-moi, et je te donnerai les nations pour héritage"' },
       { field_key: 'cta_primary', label: 'Bouton CTA principal', type: 'text', value: 'Rejoindre le culte' },
       { field_key: 'cta_primary_link', label: 'Destination du CTA principal', type: 'text', value: 'activities' },
@@ -318,9 +337,13 @@ export const SEEDS: Record<string, Record<string, SeedField[]>> = {
     ],
     services: [
       { field_key: 'service_0_image', label: 'Dimanche — Culte principal', type: 'image_url', value: '/church-photo-3.webp' },
+      { field_key: 'service_0_cta', label: 'Dimanche — Texte du bouton', type: 'text', value: 'Nos programmes' },
       { field_key: 'service_3_image', label: 'Mercredi — Enseignement et prière', type: 'image_url', value: '/bible.webp' },
+      { field_key: 'service_3_cta', label: 'Mercredi — Texte du bouton', type: 'text', value: 'Nos programmes' },
       { field_key: 'service_5_image', label: 'Vendredi — Jeûne et prière', type: 'image_url', value: '/church-photo-1.webp' },
+      { field_key: 'service_5_cta', label: 'Vendredi — Texte du bouton', type: 'text', value: 'Nos programmes' },
       { field_key: 'service_6_image', label: 'Samedi — Génération Espoir', type: 'image_url', value: '/church-photo-2.webp' },
+      { field_key: 'service_6_cta', label: 'Samedi — Texte du bouton', type: 'text', value: 'Nos programmes' },
     ],
     pillars: [
       { field_key: 'heading_label', label: 'En-tête section (label)', type: 'text', value: 'Nos Fondements' },
@@ -348,7 +371,20 @@ export const SEEDS: Record<string, Record<string, SeedField[]>> = {
       { field_key: 'text_2', label: 'Texte secondaire', type: 'text', value: "Nous sommes dans une saison où Dieu appelle son Église à se lever, à prendre position et à manifester sa gloire dans chaque domaine de la société." },
       { field_key: 'bible_text', label: 'Citation biblique', type: 'text', value: "Car je connais les projets que j'ai formés sur vous, dit l'Éternel, projets de paix et non de malheur, afin de vous donner un avenir et de l'espérance." },
       { field_key: 'bible_ref', label: 'Référence biblique', type: 'text', value: 'Jérémie 29:11' },
-      { field_key: 'portrait_image', label: 'Photo portrait', type: 'image_url', value: '/pasteur-romain-kazadi.webp' },
+      { field_key: 'point_1', label: 'Point fort 1 (liste à filets, facultatif)', type: 'text', value: '' },
+      { field_key: 'point_2', label: 'Point fort 2', type: 'text', value: '' },
+      { field_key: 'point_3', label: 'Point fort 3', type: 'text', value: '' },
+      { field_key: 'point_4', label: 'Point fort 4', type: 'text', value: '' },
+      { field_key: 'ghost_word', label: 'Mot fantôme vertical', type: 'text', value: 'Pasteur' },
+      { field_key: 'bg_image', label: 'Image de fond de la section (facultatif)', type: 'image_url', value: '' },
+      { field_key: 'pattern_image', label: 'Motif de fond tuilé (facultatif)', type: 'image_url', value: '' },
+      { field_key: 'name', label: 'Nom du pasteur', type: 'text', value: CHURCH.pastor.name },
+      { field_key: 'name_font', label: 'Police du nom (manuscrite / signature)', type: 'font', value: 'Great Vibes' },
+      { field_key: 'role', label: 'Fonction du pasteur', type: 'text', value: CHURCH.pastor.title },
+      { field_key: 'church_line', label: 'Ligne de l\'église (sans signature)', type: 'text', value: 'Église Évangélique La Conquête' },
+      { field_key: 'vision_label', label: 'Libellé du bouton « vision »', type: 'text', value: 'Notre vision' },
+      { field_key: 'text_align', label: 'Alignement du texte (left / center / right)', type: 'text', value: 'left' },
+      { field_key: 'portrait_image', label: 'Photo portrait (PNG détouré conseillé)', type: 'image_url', value: '/pasteur-romain-kazadi.webp' },
       { field_key: 'portrait_scale', label: 'Échelle du portrait (ex: 1, 1.2, 0.8)', type: 'text', value: '1.25' },
       { field_key: 'portrait_pos_x', label: 'Position horizontale (left / center / right)', type: 'text', value: 'center' },
       { field_key: 'portrait_pos_y', label: 'Position verticale (top / center / bottom)', type: 'text', value: 'top' },
@@ -367,6 +403,28 @@ export const SEEDS: Record<string, Record<string, SeedField[]>> = {
     cta_map: [
       { field_key: 'title', label: 'Titre du CTA', type: 'text', value: 'Rejoignez notre famille' },
       { field_key: 'text', label: 'Texte du CTA', type: 'text', value: "Vous êtes appelé à faire partie de cette aventure extraordinaire. Venez rencontrer une communauté qui prie, qui aime et qui sert ensemble." },
+    ],
+    faq: [
+      { field_key: 'label', label: 'Label de section', type: 'text', value: 'Avant de venir' },
+      { field_key: 'title', label: 'Titre de la section', type: 'text', value: 'Questions fréquentes' },
+      { field_key: 'intro', label: 'Introduction', type: 'text', value: "Les réponses aux questions qu'on nous pose le plus souvent, sans détour." },
+      { field_key: 'q1', label: 'Question 1', type: 'text', value: 'Faut-il être membre pour venir au culte ?' },
+      { field_key: 'a1', label: 'Réponse 1', type: 'text', value: 'Non. Le culte du dimanche est ouvert à tous, croyant ou simplement curieux.' },
+      { field_key: 'q2', label: 'Question 2', type: 'text', value: 'Comment se déroule un culte ?' },
+      { field_key: 'a2', label: 'Réponse 2', type: 'text', value: "Louange, prière et enseignement biblique. Dimanche 8h00–10h30, mercredi 16h30–18h30, vendredi 16h00–18h30, samedi 14h30–17h00 (Génération Espoir)." },
+      { field_key: 'q3', label: 'Question 3', type: 'text', value: "Où se trouve l'église ?" },
+      { field_key: 'a3', label: 'Réponse 3', type: 'text', value: `${CHURCH.address.street}, ${CHURCH.address.landmark}, ${CHURCH.address.city}. Téléphone officiel : ${CHURCH.phone.display}.` },
+      { field_key: 'q4', label: 'Question 4', type: 'text', value: 'Comment demander une prière ou servir dans un département ?' },
+      { field_key: 'a4', label: 'Réponse 4', type: 'text', value: "Le formulaire de prière est en ligne et transmis à l'équipe pastorale. Pour servir, créez votre compte puis choisissez votre département depuis le tableau de bord." },
+      { field_key: 'q5', label: 'Question 5', type: 'text', value: "Comment soutenir l'église ?" },
+      { field_key: 'a5', label: 'Réponse 5', type: 'text', value: "Uniquement par les comptes officiels publiés sur le site : Mobile Money et comptes Equity BCDC. Aucun autre numéro ne doit être utilisé." },
+      { field_key: 'reassurance_label', label: 'Titre du bloc engagements', type: 'text', value: 'Nos engagements' },
+      { field_key: 'point_1', label: 'Engagement 1', type: 'text', value: 'Église établie depuis 2004 à Lubumbashi.' },
+      { field_key: 'point_2', label: 'Engagement 2', type: 'text', value: 'Bureau pastoral identifié et joignable.' },
+      { field_key: 'point_3', label: 'Engagement 3', type: 'text', value: 'Coordonnées officielles uniques : adresse, téléphone, e-mail.' },
+      { field_key: 'point_4', label: 'Engagement 4', type: 'text', value: 'Programme hebdomadaire publié et tenu à jour.' },
+      { field_key: 'point_5', label: 'Engagement 5', type: 'text', value: 'Demandes de prière transmises à l’équipe pastorale.' },
+      { field_key: 'point_6', label: 'Engagement 6', type: 'text', value: 'Comptes de dîmes et offrandes officiels affichés.' },
     ],
     explore: [
       { field_key: 'heading_label', label: 'Label de section', type: 'text', value: 'Explorer' },
@@ -876,6 +934,10 @@ export const SEEDS: Record<string, Record<string, SeedField[]>> = {
       { field_key: 'badge', label: 'Badge', type: 'text', value: 'Communauté' },
       { field_key: 'title', label: 'Titre', type: 'text', value: 'Nos Activités' },
       { field_key: 'subtitle', label: 'Sous-titre', type: 'text', value: '' },
+      { field_key: 'cta_primary', label: 'Bouton principal', type: 'text', value: "Voir l'agenda" },
+      { field_key: 'cta_primary_link', label: 'Destination du bouton principal', type: 'text', value: 'events' },
+      { field_key: 'cta_secondary', label: 'Bouton secondaire', type: 'text', value: 'Nous contacter' },
+      { field_key: 'cta_secondary_link', label: 'Destination du bouton secondaire', type: 'text', value: 'contact' },
     ],
     ministries: [
       { field_key: 'heading_label', label: 'Label', type: 'text', value: 'Ministères' },
@@ -966,7 +1028,7 @@ async function seedPageIfEmpty(pageKey: string) {
 
 function getSectionLabel(pageKey: string, sectionKey: string): { label: string; icon: IconComponent; description: string } {
   const page = PAGES.find((p) => p.key === pageKey);
-  if (!page) return { label: sectionKey, icon: FileText, description: '' };
+  if (!page) return { label: prettySectionKey(sectionKey), icon: FileText, description: '' };
   const sec = page.sections.find((s) => s.key === sectionKey);
   if (sec) return { label: sec.label, icon: sec.icon, description: sec.description };
 
@@ -979,7 +1041,21 @@ function getSectionLabel(pageKey: string, sectionKey: string): { label: string; 
       description: 'Icône, titre et description',
     };
   }
-  return { label: sectionKey, icon: FileText, description: '' };
+  return { label: prettySectionKey(sectionKey), icon: FileText, description: 'Section créée depuis ce panneau' };
+}
+
+const TYPE_LABELS: Record<ContentType, string> = {
+  text: 'texte',
+  html: 'html',
+  image_url: 'image',
+  url: 'lien',
+  font: 'police',
+};
+
+function prettySectionKey(key: string): string {
+  const cleaned = key.replace(/^section_/, '').replace(/[_-]+/g, ' ').trim();
+  if (!cleaned) return 'Nouvelle section';
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
 function FileText_({ size = 16, className = '' }: { size?: number; className?: string }) {
@@ -1009,9 +1085,14 @@ export function ContentsTab() {
   // is_active removed — column does not exist in DB
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [pageCounts, setPageCounts] = useState<Record<string, number>>({});
+  const [pendingPage, setPendingPage] = useState<string | null>(null);
 
   // ── Add-field modal state ──
-  const [addModal, setAddModal] = useState<{ sectionKey: string } | null>(null);
+  const [addModal, setAddModal] = useState<{ sectionKey: string; isNew?: boolean } | null>(null);
+  const [newSectionKey, setNewSectionKey] = useState('');
   const [newFieldKey, setNewFieldKey] = useState('');
   const [newFieldLabel, setNewFieldLabel] = useState('');
   const [newFieldType, setNewFieldType] = useState<ContentType>('text');
@@ -1026,6 +1107,7 @@ export function ContentsTab() {
 
     async function load() {
       setLoading(true);
+      setLoadError(null);
       setActiveSection(null);
 
       // Auto-seed missing fields for pages that have seed definitions
@@ -1041,8 +1123,10 @@ export function ContentsTab() {
       if (cancelled) return;
 
       if (error) {
-        // Error silently — don't call addToast inside useEffect to avoid dependency loops
         console.error('ContentsTab load error:', error.message);
+        setLoadError(error.message);
+        setContents([]);
+        setDraftValues({});
       } else {
         const rows: PageContent[] = (data ?? []) as PageContent[];
         setContents(rows);
@@ -1052,18 +1136,38 @@ export function ContentsTab() {
         }
         setDraftValues(vals);
 
-        // Auto-open first section
-        if (rows.length > 0) {
-          setActiveSection(rows[0].section_key);
-        }
+        // Auto-open the first documented section, or the first existing one
+        const firstDefined = PAGES.find((p) => p.key === activePage)?.sections[0]?.key;
+        setActiveSection(firstDefined ?? rows[0]?.section_key ?? null);
       }
       setLoading(false);
+      void refreshCounts();
     }
 
     load();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePage]);
+  }, [activePage, reloadToken]);
+
+  // ── Current page def ──
+
+  const currentPage = PAGES.find((p) => p.key === activePage);
+
+  // ── Per-page field counters (les pages non ouvertes aussi) ──
+
+  const refreshCounts = useCallback(async () => {
+    const { data } = await supabase.from('page_contents').select('page');
+    if (!data) return;
+    const counts: Record<string, number> = {};
+    for (const row of data as { page: string }[]) {
+      counts[row.page] = (counts[row.page] ?? 0) + 1;
+    }
+    setPageCounts(counts);
+  }, []);
+
+  useEffect(() => {
+    void refreshCounts();
+  }, [refreshCounts]);
 
   // ── Grouped by section ──
 
@@ -1073,7 +1177,15 @@ export function ContentsTab() {
     list.push(c);
     sectionMap.set(c.section_key, list);
   }
-  const sectionKeys = Array.from(sectionMap.keys());
+
+  /* Les sections documentées restent visibles même vides : on peut ainsi
+     compléter une page sans devoir passer par le navigateur SQL. */
+  const sectionKeys = [
+    ...(currentPage?.sections ?? []).map((s) => s.key),
+    ...Array.from(sectionMap.keys()).filter(
+      (k) => !(currentPage?.sections ?? []).some((s) => s.key === k),
+    ),
+  ];
 
   // ── Handlers ──
 
@@ -1085,7 +1197,7 @@ export function ContentsTab() {
 
   // ── Save all changes for the active page ──
 
-  const handleSave = useCallback(async () => {
+  const persist = useCallback(async (): Promise<boolean> => {
     setSaving(true);
     const now = new Date().toISOString();
 
@@ -1111,7 +1223,6 @@ export function ContentsTab() {
     }
 
     if (errors.length === 0) {
-      addToast('Tous les contenus sauvegardés', 'success');
       // Refresh
       const { data } = await supabase
         .from('page_contents')
@@ -1133,22 +1244,38 @@ export function ContentsTab() {
     }
 
     setSaving(false);
+    return errors.length === 0;
   }, [contents, draftValues, activePage, addToast]);
+
+  const handleSave = useCallback(async () => {
+    const ok = await persist();
+    if (ok) addToast('Tous les contenus sauvegardés', 'success');
+  }, [persist, addToast]);
 
   // ── Add field ──
 
   const handleAddField = useCallback(async () => {
     if (!addModal) return;
-    const { sectionKey } = addModal;
+    const sectionKey = addModal.isNew
+      ? newSectionKey.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '')
+      : addModal.sectionKey;
     const key = newFieldKey.trim();
     const label = newFieldLabel.trim();
 
+    if (!sectionKey) {
+      addToast('Indiquez la clé de la nouvelle section', 'error');
+      return;
+    }
     if (!key || !label) {
-      addToast('Remplissez la clé et le libellé', 'error');
+      addToast('Remplissez la clé et le libellé du champ', 'error');
       return;
     }
 
     const existing = sectionMap.get(sectionKey) ?? [];
+    if (existing.some((c) => c.field_key === key)) {
+      addToast('Cette clé de champ existe déjà dans la section', 'error');
+      return;
+    }
     const maxSort = existing.reduce((max, c) => Math.max(max, c.sort_order), 0);
 
     const { error } = await supabase.from('page_contents').insert({
@@ -1168,9 +1295,11 @@ export function ContentsTab() {
 
     addToast('Champ ajouté', 'success');
     setAddModal(null);
+    setNewSectionKey('');
     setNewFieldKey('');
     setNewFieldLabel('');
     setNewFieldType('text');
+    setActiveSection(sectionKey);
 
     // Refresh
     const { data } = await supabase
@@ -1188,7 +1317,8 @@ export function ContentsTab() {
       }
       setDraftValues(vals);
     }
-  }, [addModal, newFieldKey, newFieldLabel, newFieldType, activePage, sectionMap, addToast]);
+    void refreshCounts();
+  }, [addModal, newSectionKey, newFieldKey, newFieldLabel, newFieldType, activePage, sectionMap, addToast, refreshCounts]);
 
   // ── Delete field ──
 
@@ -1202,17 +1332,49 @@ export function ContentsTab() {
     setDeleteConfirmId(null);
     setContents((prev) => prev.filter((c) => c.id !== id));
     setDraftValues((prev) => { const n = { ...prev }; delete n[id]; return n; });
-  }, [addToast]);
+    void refreshCounts();
+  }, [addToast, refreshCounts]);
 
   // ── Dirty check ──
 
   const hasChanges = contents.some((item) => {
-    return (draftValues[item.id] ?? '') !== item.value;
+    return (draftValues[item.id] ?? item.value) !== item.value;
   });
 
-  // ── Current page def ──
+  // ── Unsaved-changes guards ──
 
-  const currentPage = PAGES.find((p) => p.key === activePage);
+  useEffect(() => {
+    if (!hasChanges) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [hasChanges]);
+
+  const openPage = (key: string) => {
+    if (key === activePage) return;
+    if (hasChanges) {
+      setPendingPage(key);
+      return;
+    }
+    setActivePage(key);
+  };
+
+  const confirmPageSwitch = async (saveFirst: boolean) => {
+    if (!pendingPage) return;
+    if (saveFirst) {
+      const ok = await persist();
+      if (!ok) return;
+      addToast('Contenus enregistrés', 'success');
+    }
+    setActivePage(pendingPage);
+    setPendingPage(null);
+  };
+
+  // ── Selected section ──
+
   const activeSectionItems = activeSection ? (sectionMap.get(activeSection) ?? []) : [];
   const activeSectionInfo = activeSection ? getSectionLabel(activePage, activeSection) : null;
 
@@ -1262,6 +1424,66 @@ export function ContentsTab() {
       );
     }
 
+    // Réglages visuels (portrait, signature, texte) : choix fermés plutôt que
+    // du texte libre, pour éviter les valeurs inattendues côté public.
+    const choice = (options: { value: string; label: string }[]) => (
+      <div className="flex flex-wrap gap-2">
+        {options.map((opt) => {
+          const active = val.trim().toLowerCase() === opt.value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => handleValueChange(item.id, opt.value)}
+              className={`rounded-lg border px-3 py-1.5 text-xs transition ${
+                active
+                  ? 'border-amber-500/50 bg-amber-500/10 text-amber-300'
+                  : 'border-line text-muted hover:border-amber-500/30 hover:text-cream/80'
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+    );
+
+    if (item.field_key.endsWith('_align') || item.field_key.endsWith('_pos_x')) {
+      return choice([
+        { value: 'left', label: 'Gauche' },
+        { value: 'center', label: 'Centre' },
+        { value: 'right', label: 'Droite' },
+      ]);
+    }
+    if (item.field_key.endsWith('_pos_y')) {
+      return choice([
+        { value: 'top', label: 'Haut' },
+        { value: 'center', label: 'Centre' },
+        { value: 'bottom', label: 'Bas' },
+      ]);
+    }
+    if (item.field_key.endsWith('_scale')) {
+      const numeric = Number.parseFloat(val);
+      const current = Number.isFinite(numeric) ? numeric : 1;
+      return (
+        <div className="flex items-center gap-3">
+          <input
+            type="range"
+            min={0.4}
+            max={2.5}
+            step={0.05}
+            value={Math.min(2.5, Math.max(0.4, current))}
+            onChange={(e) => handleValueChange(item.id, e.target.value)}
+            aria-label={item.label}
+            className="h-1 flex-1 cursor-pointer appearance-none rounded-full bg-white/10 accent-amber-500"
+          />
+          <span className="w-12 shrink-0 text-right text-xs tabular-nums text-muted">
+            {current.toFixed(2)}×
+          </span>
+        </div>
+      );
+    }
+
     switch (item.type) {
       case 'text':
         return (
@@ -1301,6 +1523,24 @@ export function ContentsTab() {
             placeholder="https://..."
           />
         );
+      case 'font':
+        return (
+          <>
+            <input
+              list={`font-choices-${item.id}`}
+              value={val}
+              onChange={(e) => handleValueChange(item.id, e.target.value)}
+              className="input-surface w-full px-4 py-2.5 text-sm"
+              placeholder="Great Vibes"
+            />
+            <datalist id={`font-choices-${item.id}`}>
+              {Array.from(new Set([...SIGNATURE_FONT_SUGGESTIONS, ...VERSE_FONT_SUGGESTIONS])).map((f) => (
+                <option key={f} value={f} />
+              ))}
+            </datalist>
+            <FontPreview font={val} text={CHURCH.pastor.name} />
+          </>
+        );
       default:
         return (
           <input
@@ -1329,7 +1569,7 @@ export function ContentsTab() {
   return (
     <div className="flex h-full">
       {/* ─── Left Panel: Pages ─── */}
-      <aside className="flex w-72 flex-shrink-0 flex-col border-r border-line bg-bg-elevated/60">
+      <aside className="hidden w-72 flex-shrink-0 flex-col border-r border-line bg-bg-elevated/60 lg:flex">
         <div className="border-b border-line p-3">
           <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted/80">Pages</p>
         </div>
@@ -1338,13 +1578,13 @@ export function ContentsTab() {
           {otherPages.map((pg) => {
             const PgIcon = pg.icon;
             const isActive = activePage === pg.key;
-            const fieldCount = contents.filter((c) => c.page === pg.key).length;
+            const fieldCount = pageCounts[pg.key] ?? 0;
 
             return (
               <button
                 key={pg.key}
                 type="button"
-                onClick={() => setActivePage(pg.key)}
+                onClick={() => openPage(pg.key)}
                 className={`flex w-full items-center gap-2.5 border-b border-line/60 px-4 py-3 text-left transition-colors hover:bg-cream/5 ${
                   isActive ? 'bg-amber-500/10 border-l-2 border-l-amber-500' : ''
                 }`}
@@ -1356,8 +1596,10 @@ export function ContentsTab() {
                   </p>
                   <p className="text-[10px] text-muted/60 truncate">{pg.description}</p>
                 </div>
-                {isActive && fieldCount > 0 && (
-                  <span className="text-[10px] text-muted/60">{fieldCount}</span>
+                {fieldCount > 0 && (
+                  <span className="shrink-0 rounded-full bg-cream/5 px-1.5 py-0.5 text-[10px] tabular-nums text-muted/60">
+                    {fieldCount}
+                  </span>
                 )}
               </button>
             );
@@ -1382,28 +1624,60 @@ export function ContentsTab() {
       {/* ─── Right Panel: Sections & Fields ─── */}
       <main className="flex flex-1 flex-col overflow-y-auto">
         {/* Breadcrumb */}
-        <div className="flex items-center gap-2 border-b border-line px-6 py-3">
-          <span className="text-sm text-muted/80">{currentPage?.label ?? activePage}</span>
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3 lg:px-6">
+          <select
+            value={activePage}
+            onChange={(e) => openPage(e.target.value)}
+            aria-label="Choisir une page"
+            className="input-surface rounded-lg px-2 py-1.5 text-sm lg:hidden"
+          >
+            {otherPages.map((pg) => (
+              <option key={pg.key} value={pg.key}>{pg.label}</option>
+            ))}
+          </select>
+          <span className="hidden text-sm text-muted/80 lg:inline">{currentPage?.label ?? activePage}</span>
           {activeSectionInfo && (
             <>
-              <ChevronRight className="h-3.5 w-3.5 text-muted/40" />
-              <span className="text-sm text-cream">{activeSectionInfo.label}</span>
+              <ChevronRight className="hidden h-3.5 w-3.5 text-muted/40 lg:block" />
+              <span className="hidden text-sm text-cream lg:inline">{activeSectionInfo.label}</span>
             </>
           )}
+          <div className="ml-auto flex items-center gap-3">
+            {hasChanges && (
+              <span className="text-[11px] text-amber-400/80">Modifications non enregistrées</span>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={saving || !isFullAdmin || !hasChanges}
+              className="btn-gold flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+              Enregistrer
+            </button>
+          </div>
         </div>
 
-        {contents.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center">
-            <div className="text-center">
-              <FileText className="mx-auto mb-3 h-10 w-10 text-muted/20" />
-              <p className="text-sm text-muted/80">Aucun contenu pour cette page.</p>
-              <p className="mt-1 text-xs text-muted/40">Ajoutez des sections et champs ci-dessous.</p>
+        {loadError && (
+          <div className="mx-6 mt-4 flex items-start gap-3 rounded-xl border border-red-500/25 bg-red-500/5 px-4 py-3">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm text-red-300">Impossible de charger les contenus de cette page.</p>
+              <p className="mt-0.5 break-words text-xs text-red-300/70">{loadError}</p>
             </div>
+            <button
+              type="button"
+              onClick={() => setReloadToken((t) => t + 1)}
+              className="shrink-0 rounded-lg border border-red-500/30 px-2.5 py-1 text-xs text-red-300 transition hover:bg-red-500/10"
+            >
+              Réessayer
+            </button>
           </div>
-        ) : (
-          <div className="flex flex-1">
+        )}
+
+        <div className="flex flex-1">
             {/* Sections list */}
-            <div className="w-56 flex-shrink-0 border-r border-line/60 py-2">
+            <div className="hidden w-56 flex-shrink-0 border-r border-line/60 py-2 md:block">
               {sectionKeys.map((sk) => {
                 const info = getSectionLabel(activePage, sk);
                 const SecIcon = info.icon;
@@ -1435,9 +1709,8 @@ export function ContentsTab() {
                 <button
                   type="button"
                   onClick={() => {
-                    // Create a new section by adding a field to a new section
-                    const newKey = `section_${Date.now()}`;
-                    setAddModal({ sectionKey: newKey });
+                    setAddModal({ sectionKey: '', isNew: true });
+                    setNewSectionKey('');
                     setNewFieldKey('');
                     setNewFieldLabel('');
                     setNewFieldType('text');
@@ -1451,7 +1724,34 @@ export function ContentsTab() {
             </div>
 
             {/* Fields editor */}
-            <div className="flex-1 p-6">
+            <div className="flex-1 p-4 lg:p-6">
+              <div className="mb-4 flex items-center gap-2 md:hidden">
+                <select
+                  value={activeSection ?? ''}
+                  onChange={(e) => setActiveSection(e.target.value)}
+                  aria-label="Choisir une section"
+                  className="input-surface min-w-0 flex-1 rounded-lg px-3 py-2 text-sm"
+                >
+                  {sectionKeys.map((sk) => (
+                    <option key={sk} value={sk}>{getSectionLabel(activePage, sk).label}</option>
+                  ))}
+                </select>
+                {isFullAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddModal({ sectionKey: '', isNew: true });
+                      setNewSectionKey('');
+                      setNewFieldKey('');
+                      setNewFieldLabel('');
+                      setNewFieldType('text');
+                    }}
+                    className="shrink-0 rounded-lg border border-line px-3 py-2 text-xs text-muted transition hover:border-amber-500/30 hover:text-amber-400"
+                  >
+                    + Section
+                  </button>
+                )}
+              </div>
               {activeSection && activeSectionInfo ? (
                 <div className="space-y-5">
                   {/* Section header */}
@@ -1479,6 +1779,11 @@ export function ContentsTab() {
                     )}
                   </div>
 
+                  {/* Diaporama dédié — page Activités */}
+                  {activePage === 'activities' && activeSection === 'hero' && (
+                    <HeroSlidesEditor page="activities" section="hero" disabled={!isFullAdmin} />
+                  )}
+
                   {/* Fields */}
                   {activeSectionItems.map((item) => {
                     const isModified = (draftValues[item.id] ?? item.value) !== item.value;
@@ -1498,7 +1803,7 @@ export function ContentsTab() {
                             <div className="mt-0.5 flex items-center gap-2">
                               <code className="text-[10px] text-muted/60 font-mono">{item.field_key}</code>
                               <span className="rounded-full bg-cream/5 px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-muted/60">
-                                {item.type}
+                                {TYPE_LABELS[item.type] ?? item.type}
                               </span>
                               {isModified && (
                                 <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[9px] text-amber-400">modifié</span>
@@ -1528,6 +1833,8 @@ export function ContentsTab() {
                                 <button
                                   type="button"
                                   onClick={() => setDeleteConfirmId(item.id)}
+                                  aria-label={`Supprimer le champ ${item.label}`}
+                                  title={`Supprimer le champ ${item.label}`}
                                   className="flex h-6 w-6 items-center justify-center rounded-lg text-muted/40 hover:text-red-400 hover:bg-red-400/10 transition"
                                 >
                                   <Trash2 className="h-3 w-3" />
@@ -1568,8 +1875,7 @@ export function ContentsTab() {
                 </div>
               )}
             </div>
-          </div>
-        )}
+        </div>
       </main>
 
       {/* ─── Add Field Modal ─── */}
@@ -1577,17 +1883,39 @@ export function ContentsTab() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
           <div className="glass rounded-2xl p-6 w-full max-w-md mx-4 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-serif text-lg font-semibold text-cream">
-                Ajouter un champ
-              </h3>
+              <div>
+                <h3 className="font-serif text-lg font-semibold text-cream">
+                  {addModal.isNew ? 'Nouvelle section' : 'Ajouter un champ'}
+                </h3>
+                <p className="mt-0.5 text-xs text-muted/70">
+                  Page : {currentPage?.label ?? activePage}
+                  {!addModal.isNew && ` · ${getSectionLabel(activePage, addModal.sectionKey).label}`}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setAddModal(null)}
+                aria-label="Fermer"
                 className="flex h-9 w-9 items-center justify-center rounded-xl border border-line text-muted hover:text-cream transition"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {addModal.isNew && (
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-muted">
+                  Clé de la section <span className="text-muted/60">(sans espaces, ex : programme)</span>
+                </label>
+                <input
+                  type="text"
+                  value={newSectionKey}
+                  onChange={(e) => setNewSectionKey(e.target.value)}
+                  className="input-surface w-full px-4 py-2.5 text-sm"
+                  placeholder="ex: programme"
+                />
+              </div>
+            )}
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-muted">
@@ -1626,7 +1954,13 @@ export function ContentsTab() {
                 <option value="html">HTML</option>
                 <option value="image_url">Image (upload + URL R2)</option>
                 <option value="url">URL / Lien</option>
+                <option value="font">Police / Signature</option>
               </select>
+              <p className="mt-1.5 text-[11px] text-muted/60">
+                Les clés terminant par <code className="font-mono">_align</code>, <code className="font-mono">_pos_x</code>,
+                <code className="font-mono">_pos_y</code> ou <code className="font-mono">_scale</code> reçoivent un
+                contrôle adapté (boutons ou curseur).
+              </p>
             </div>
 
             <div className="flex justify-end gap-3 pt-2">
@@ -1643,6 +1977,48 @@ export function ContentsTab() {
                 className="btn-gold px-5 py-2 text-sm font-medium rounded-xl transition"
               >
                 Ajouter
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── Unsaved changes guard ─── */}
+      {pendingPage && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="glass rounded-2xl p-6 w-full max-w-md mx-4 space-y-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+              <div>
+                <h3 className="font-serif text-lg font-semibold text-cream">Modifications non enregistrées</h3>
+                <p className="mt-1 text-sm text-muted/80">
+                  La page « {currentPage?.label ?? activePage} » contient des changements non enregistrés.
+                  En changeant de page, ils seront perdus.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingPage(null)}
+                className="rounded-xl border border-line px-4 py-2 text-sm text-muted transition hover:text-cream"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmPageSwitch(false)}
+                className="rounded-xl border border-red-500/30 px-4 py-2 text-sm text-red-300 transition hover:bg-red-500/10"
+              >
+                Changer sans enregistrer
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmPageSwitch(true)}
+                disabled={saving || !isFullAdmin}
+                className="btn-gold rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-40"
+              >
+                {saving ? 'Enregistrement…' : 'Enregistrer et changer'}
               </button>
             </div>
           </div>

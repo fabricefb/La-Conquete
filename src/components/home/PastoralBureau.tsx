@@ -4,11 +4,17 @@ import type { Page } from '../../lib/navigation';
 
 export interface BureauPastor {
   id: string;
-  full_name: string;
+  full_name?: string;
+  name?: string;
   title?: string;
+  role?: string;
   photo_url?: string;
   pastor_category?: string | null;
+  is_main?: boolean;
 }
+
+const pastorName = (p: BureauPastor) => (p.full_name || p.name || '').trim();
+const pastorTitle = (p: BureauPastor) => (p.title || p.role || '').trim();
 
 interface PastoralBureauProps {
   pastors: BureauPastor[];
@@ -24,40 +30,28 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function getBadge(pastor: BureauPastor, isPrincipal: boolean): string {
-  if (isPrincipal) return 'Pasteur principal';
-  if (pastor.pastor_category === 'assistant_pastor') return 'Pasteur associé';
-  const role = (pastor.title || '').toLowerCase();
-  if (role.includes('co-fondatrice')) return 'Co-fondatrice';
-  if (role.includes('associé')) return 'Pasteur associé';
-  return pastor.title || 'Bureau pastoral';
-}
-
 interface PastorPortraitProps {
   pastor: BureauPastor;
-  index: number;
-  total: number;
-  isPrincipal: boolean;
   className?: string;
   onNavigate: (page: Page) => void;
 }
 
-function PastorPortrait({ pastor, index, total, isPrincipal, className = '', onNavigate }: PastorPortraitProps) {
-  const badge = getBadge(pastor, isPrincipal);
-
+function PastorPortrait({ pastor, className = '', onNavigate }: PastorPortraitProps) {
+  const name = pastorName(pastor);
+  const role = pastorTitle(pastor);
   return (
     <button
       type="button"
       onClick={() => onNavigate('pasteurs')}
       className={`group relative block w-full overflow-hidden text-left ${className}`}
-      aria-label={`Voir la fiche de ${pastor.full_name}`}
+      aria-label={`Voir la biographie de ${name}`}
     >
       {pastor.photo_url ? (
         <img
           src={pastor.photo_url}
           srcSet={imageSrcSet(pastor.photo_url || '')}
           sizes="(min-width: 1024px) 30vw, 100vw"
-          alt={pastor.full_name}
+          alt={name}
           className="photo-claro photo-hover-clear absolute inset-0 h-full w-full object-cover object-top transition-[transform,filter] duration-700 group-hover:scale-[1.04]"
           loading="lazy"
           decoding="async"
@@ -66,34 +60,24 @@ function PastorPortrait({ pastor, index, total, isPrincipal, className = '', onN
         <div className="absolute inset-0 flex items-center justify-center bg-ink-900 pb-16 sm:pb-0">
           <div className="grid-lines absolute inset-0 opacity-60" />
           <span className="font-hero text-[clamp(4rem,12vw,7rem)] leading-none text-white/20">
-            {getInitials(pastor.full_name)}
+            {getInitials(name)}
           </span>
           <span className="absolute bottom-0 left-0 h-24 w-px bg-evangile-600/70" />
           <span className="absolute bottom-0 left-0 h-px w-24 bg-evangile-600/70" />
         </div>
       )}
 
-      <div className="absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/35 to-ink-950/5" />
-      {isPrincipal && <span className="absolute inset-x-0 top-0 z-10 h-0.5 bg-evangile-600" />}
-
-      <div className="absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4 sm:p-5">
-        <span className="whitespace-nowrap bg-evangile-600 px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-white sm:px-2.5 sm:tracking-[0.16em]">
-          {badge}
-        </span>
-        <span className="hidden font-hero text-sm leading-none text-white/45 sm:inline">
-          {String(index + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
-        </span>
-      </div>
+      <div className="absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/25 to-transparent" />
 
       <div className="absolute inset-x-0 bottom-0 z-10 p-4 sm:p-5">
-        <h3 className="person-name text-white">{pastor.full_name}</h3>
-        {pastor.title && (
+        <h3 className="person-name text-white">{name}</h3>
+        {role && (
           <p className="person-role mt-1.5 text-[9px] tracking-[0.14em] text-white/55 sm:text-[11px] sm:tracking-[0.22em]">
-            {pastor.title}
+            {role}
           </p>
         )}
         <span className="mt-3 inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/0 transition-colors duration-300 group-hover:text-white/70 group-focus-visible:text-white/70">
-          Voir la fiche
+          Voir la biographie
           <ArrowRight className="h-3 w-3" />
         </span>
       </div>
@@ -105,7 +89,7 @@ export function PastoralBureau({ pastors, label, title, onNavigate }: PastoralBu
   const shown = pastors.slice(0, 3);
   if (shown.length === 0) return null;
 
-  const principal = shown.find((p) => p.pastor_category === 'pastor_principal') ?? shown[0];
+  const principal = shown.find((p) => p.pastor_category === 'pastor_principal' || p.is_main) ?? shown[0];
   const ordered = [principal, ...shown.filter((p) => p.id !== principal.id)];
 
   return (
@@ -136,9 +120,6 @@ export function PastoralBureau({ pastors, label, title, onNavigate }: PastoralBu
             <PastorPortrait
               key={pastor.id}
               pastor={pastor}
-              index={i}
-              total={ordered.length}
-              isPrincipal={i === 0}
               className={
                 i === 0
                   ? 'col-span-2 aspect-[4/5] sm:col-span-2 sm:aspect-[16/10] lg:col-span-1 lg:aspect-auto lg:h-[560px]'

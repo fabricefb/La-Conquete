@@ -7,7 +7,7 @@ import type { Theme } from '../types';
 import { ThemeToggle } from './ThemeToggle';
 import { db, buildSettingsMap, isSupabaseConfigured } from '../lib/supabase';
 import { CHURCH, churchSetting } from '../lib/church';
-import { SERVICE_TIMES } from '../lib/services';
+import { useServiceTimes } from '../lib/hooks/useServiceTimes';
 import { visibleSocialLinks } from '../lib/socials';
 
 import { resolveLogo } from '../lib/brand';
@@ -45,6 +45,7 @@ const MEDIA_LINKS: FooterLink[] = [
 ];
 
 export function SiteFooter({ onNavigate, theme: themeProp, onToggleTheme: toggleProp }: SiteFooterProps) {
+  const serviceTimes = useServiceTimes();
   const [settingsMap, setSettingsMap] = useState<Record<string, string>>({});
   const [isPwaMobile, setIsPwaMobile] = useState(false);
 
@@ -145,7 +146,7 @@ export function SiteFooter({ onNavigate, theme: themeProp, onToggleTheme: toggle
           </div>
 
           <div className="grid grid-cols-2 gap-x-8 gap-y-2.5 sm:grid-cols-4">
-            {SERVICE_TIMES.map((s) => (
+            {serviceTimes.map((s) => (
               <button
                 key={s.weekday}
                 onClick={() => onNavigate('activities')}

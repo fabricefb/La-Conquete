@@ -1,6 +1,6 @@
 export {
   Menu, X, ChevronRight, ChevronLeft, ChevronDown, ArrowRight, ArrowUpRight, ArrowLeft,
-  Search, Calendar, MapPin, Clock, Mail, Phone, Globe, Play,
+  Search, Calendar, MapPin, Clock, Mail, Phone, Globe, Play, Pause,
   Plus, Trash2, Save, Edit3,
   BookOpen, Users, Heart, Moon, Sparkles, Radio, Home,
   Crown, Flame, Compass, Quote, Send, Headphones, FileText, HandHeart,
@@ -25,9 +25,10 @@ export {
   // Homepage redesign
   Clock3, MapPinned, Cross, Volume2, MonitorPlay, Newspaper, Megaphone,
   GripVertical, Palette as PaletteIcon, SlidersHorizontal, ToggleLeft, ToggleRight,
-  Type, ImagePlus, Settings2, Layers, LayoutGrid, Paintbrush,
+  Type, ImagePlus, Settings2, Layers, LayoutGrid, LayoutDashboard, Paintbrush,
   Eye as EyeIcon, Blocks, GalleryVerticalEnd, SquareMousePointer,
   Facebook,
+  Share2, Shuffle, ListOrdered, CalendarDays,
   Youtube,
   Instagram,
   Hash,

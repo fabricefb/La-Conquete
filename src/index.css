@@ -81,6 +81,7 @@
   /* --- Animation tokens (éditables admin) --- */
   --anim-reveal-duration: 0.9s;
   --anim-hover-duration:  0.3s;
+  --anim-page-duration:   0.5s;
   --anim-reveal-ease:     cubic-bezier(0.22, 1, 0.36, 1);
   --anim-hover-ease:      cubic-bezier(0.22, 1, 0.36, 1);
   --anim-marquee-duration: 30s;
@@ -211,7 +212,9 @@
   /* --custom-theme-active: '1' when custom theme is on */
 }
 
-html[style*="--custom-theme-active"]:not(.sharp) {
+/* Le rayon global ne s'active que si l'admin a choisi un rayon : la charte
+   en ligne (« default ») ne doit pas arrondir les pages internes. */
+html[style*="--custom-radius"]:not(.sharp) {
   --dynamic-radius: var(--custom-radius, 16px);
   .glass, .btn-primary, .btn-ghost, .btn-accent, .input-surface, [class*="rounded-"] {
     border-radius: var(--dynamic-radius) !important;
@@ -238,8 +241,24 @@ html.sharp *::after {
    de statut) porte la classe `keep-radius`. */
 html.sharp .keep-radius { border-radius: 9999px !important; }
 
-html[style*="--custom-theme-active"] .brand-text {
-  background: linear-gradient(135deg, var(--custom-primary) 0%, var(--custom-primary) 50%, var(--custom-accent) 100%) !important;
+/* Les modèles de couleurs pilotent aussi les tokens du design :
+   primaire → filets, libellés et boutons ; secondaire → fonds marine ;
+   accent → teintes douces (bordures, surfaces claires). */
+html[style*="--custom-theme-active"] {
+  --brand-red-rgb: var(--custom-primary-rgb, 227 34 31);
+  --accent-100-rgb: var(--custom-accent-rgb, 216 227 251);
+  --accent-200-rgb: var(--custom-accent-rgb, 184 204 247);
+}
+html[style*="--custom-theme-active"]:not(.light) {
+  --accent-red-rgb: var(--custom-primary-soft-rgb, 248 106 92);
+  --bg-rgb: var(--custom-secondary-rgb, 7 9 50);
+  --bg-elevated-rgb: var(--custom-secondary-elevated-rgb, 13 16 66);
+  --bg-card-rgb: var(--custom-secondary-card-rgb, 18 22 78);
+  --bg-card-hover-rgb: var(--custom-secondary-hover-rgb, 26 31 92);
+  --input-bg-rgb: var(--custom-secondary-elevated-rgb, 15 33 71);
+}
+
+html[style*="--custom-theme-active"] .brand-text {  background: linear-gradient(135deg, var(--custom-primary) 0%, var(--custom-primary) 50%, var(--custom-accent) 100%) !important;
   -webkit-background-clip: text !important;
   background-clip: text !important;
   -webkit-text-fill-color: transparent !important;
@@ -294,6 +313,76 @@ html[style*="--custom-theme-active"] .live-dot { background: var(--custom-primar
 html[style*="--custom-theme-active"] .live-dot::before { background: color-mix(in srgb, var(--custom-primary) 40%, transparent) !important; }
 
 /* ═══════════════════════════════════════════════════════════════════════
+   4c. STYLES PILOTÉS — boutons, cartes, polices
+   Chaque bloc ne s'applique que si la variable existe dans l'attribut
+   style de <html>. La valeur « default » retire la variable (DynamicTheme) :
+   la charte en ligne reste alors intégralement intacte.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ─── Style des boutons ───
+   Spécificité 0-2-1 : l'emporte sur `html.sharp *` (0-1-1) — le choix
+   admin prime volontairement sur le registre « angles droits ». */
+html[style*="--custom-btn-style: pill"] :is(.btn-primary, .btn-accent, .btn-gold, .btn-ember) {
+  border-radius: 9999px !important;
+}
+html[style*="--custom-btn-style: rounded"] :is(.btn-primary, .btn-accent, .btn-gold, .btn-ember) {
+  border-radius: 14px !important;
+}
+html[style*="--custom-btn-style: sharp"] :is(.btn-primary, .btn-accent, .btn-gold, .btn-ember) {
+  border-radius: 2px !important;
+}
+/* Contour : fond transparent, liseré primaire, pas de décalage de mise en
+   page (box-shadow inset au lieu d'une bordure). */
+html[style*="--custom-btn-style: outline"] :is(.btn-primary, .btn-accent, .btn-gold, .btn-ember) {
+  background: transparent !important;
+  background-image: none !important;
+  color: var(--custom-primary, rgb(var(--brand-red-rgb))) !important;
+  box-shadow: inset 0 0 0 2px var(--custom-primary, rgb(var(--brand-red-rgb))) !important;
+}
+html[style*="--custom-btn-style: outline"] :is(.btn-primary, .btn-accent, .btn-gold, .btn-ember):hover {
+  background: color-mix(in srgb, var(--custom-primary, #E3221F) 12%, transparent) !important;
+  filter: none !important;
+}
+html[style*="--custom-btn-style: gradient"] :is(.btn-primary, .btn-accent, .btn-gold, .btn-ember) {
+  background-color: var(--custom-primary, #E3221F) !important;
+  background-image: linear-gradient(135deg, var(--custom-primary, #E3221F) 0%, color-mix(in srgb, var(--custom-primary, #E3221F) 45%, var(--custom-secondary, #070932)) 100%) !important;
+}
+
+/* ─── Style des cartes ─── (conteneur .glass partout sur le site) */
+html[style*="--custom-card-style: flat"] .glass {
+  background: rgb(var(--bg-card-rgb)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none !important;
+}
+html[style*="--custom-card-style: bordered"] .glass {
+  background: rgb(var(--bg-card-rgb) / 0.55) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgb(var(--accent-300-rgb) / 0.4) !important;
+}
+html[style*="--custom-card-style: shadowed"] .glass {
+  background: rgb(var(--bg-card-rgb) / 0.92) !important;
+  border: none !important;
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.35) !important;
+}
+html[style*="--custom-card-style: glass-bordered"] .glass {
+  border: 1px solid rgb(var(--accent-300-rgb) / 0.35) !important;
+}
+
+/* ─── Polices ───
+   Titres : seuls les display du site vitrine suivent le choix admin ;
+   l'espace interne (.dash-*) garde Poppins. Corps : l'élément body
+   hérite partout, les éléments qui fixent leur propre police restent
+   stables (.verse-quote, .dash-name…). */
+html[style*="--custom-title-font"] :is(.display-title, .section-title, .card-title, .font-hero, .stat-figure, .card-title-hero) {
+  font-family: var(--custom-title-font), 'Bebas Neue', sans-serif !important;
+}
+html[style*="--custom-body-font"] body {
+  font-family: var(--custom-body-font), 'Poppins', system-ui, sans-serif !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
    5. COMPONENT LAYER
    ═══════════════════════════════════════════════════════════════════════ */
 @layer components {
@@ -343,6 +432,36 @@ html[style*="--custom-theme-active"] .live-dot::before { background: color-mix(i
     font-size: clamp(3rem, 8.5vw, 8rem);
     line-height: 0.86;
     letter-spacing: 0.012em;
+  }
+
+  /* Titre du héro-diaporama — un cran plus contenu sur téléphone pour que
+     les deux lignes, le paragraphe et les boutons tiennent sans coupure. */
+  .hero-display-title {
+    @apply font-hero uppercase text-cream;
+    font-weight: 400;
+    font-size: clamp(2.5rem, 8.5vw, 7.5rem);
+    line-height: 0.88;
+    letter-spacing: 0.012em;
+    text-wrap: balance;
+  }
+
+  /* ─── Diaporama du héro ───
+     La section n'a pas de hauteur fixe : c'est la diapositive la plus haute
+     qui la dimensionne, donc un texte long ne se retrouve jamais coupé.
+     `100svh` évite le saut provoqué par la barre d'adresse du téléphone. */
+  .hero-slider {
+    touch-action: pan-y;
+  }
+  .hero-slide {
+    min-height: 100vh;
+    min-height: 100svh;
+  }
+  .hero-slider-track {
+    cursor: grab;
+  }
+  .hero-slider-track.is-dragging {
+    cursor: grabbing;
+    user-select: none;
   }
 
   /* Titres de section — même fonte, échelle inférieure. */
@@ -543,6 +662,172 @@ html[style*="--custom-theme-active"] .live-dot::before { background: color-mix(i
     letter-spacing: 0.02em;
   }
 
+  /* ─── Mot du pasteur — bande éditoriale ────────────────────────────────
+     Deux colonnes : portrait détouré posé nu (aucun cadre) sur une lueur
+     douce, puis la lettre pastorale — mot fantôme vertical, motif tuilé,
+     puces à filet. */
+  .pastor-word {
+    isolation: isolate;
+    /* Les colonnes glissent de part et d'autre : on coupe le débordement
+       latéral plutôt que de créer une barre de défilement horizontale. */
+    overflow-x: clip;
+  }
+
+  /* Parallaxe latérale : le portrait avance vers la droite pendant que la
+     lettre vient de la droite vers la gauche. Une seule variable est écrite
+     par la section (useScrollProgress) ; le reste est du CSS pur, donc aucun
+     re-render React pendant le défilement. */
+  @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+    .pastor-drift { will-change: transform; }
+    .pastor-drift-right { transform: translate3d(calc((var(--pastor-p, 0.5) - 0.5) * 120px), 0, 0); }
+    .pastor-drift-left { transform: translate3d(calc((0.5 - var(--pastor-p, 0.5)) * 120px), 0, 0); }
+    .pastor-word-bg {
+      transform: translate3d(0, calc((var(--pastor-p, 0.5) - 0.5) * -70px), 0) scale(1.08);
+    }
+  }
+
+  /* ─── FAQ ──────────────────────────────────────────────────────────────
+     Accordéons natifs <details> : aucun état React, le clavier et les
+     lecteurs d'écran fonctionnent sans script. On retire juste le marqueur
+     natif et on fait pivoter le signe « + » en croix. */
+  .faq-item summary::-webkit-details-marker { display: none; }
+  .faq-item summary:focus-visible { outline: 2px solid rgb(var(--evangile-600)); outline-offset: 4px; }
+  .faq-item[open] .faq-plus { transform: rotate(45deg); }
+
+  /* Photo « Premier dimanche » : dérive verticale lente dans son cadre. */
+  @media (prefers-reduced-motion: no-preference) {
+    .firstvisit-photo {
+      transform: translate3d(0, calc((var(--firstvisit-p, 0.5) - 0.5) * -56px), 0) scale(1.1);
+    }
+  }
+
+  .pastor-word-bg {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-repeat: no-repeat;
+    background-position: top right;
+    background-size: cover;
+    opacity: 0.06;
+    pointer-events: none;
+  }
+
+  /* Halo diffus : aucun cadre, seulement une lueur de marque derrière le PNG. */
+  .pastor-portrait-glow {
+    position: absolute;
+    inset: -14% -10% -10%;
+    z-index: 0;
+    background:
+      radial-gradient(54% 46% at 50% 38%, rgb(var(--brand-red-rgb) / 0.1) 0%, rgb(var(--brand-red-rgb) / 0.03) 48%, transparent 74%),
+      radial-gradient(60% 40% at 50% 92%, rgb(var(--text-rgb) / 0.04) 0%, transparent 70%);
+    border-radius: 50%;
+    filter: blur(18px);
+    pointer-events: none;
+  }
+
+  /* Photo opaque : aucun cadre, les bords se fondent dans la page. */
+  .pastor-portrait-photo {
+    -webkit-mask-image: linear-gradient(to bottom, #000 0 76%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0 76%, transparent 100%);
+  }
+  .pastor-portrait-photo img {
+    filter: drop-shadow(0 26px 44px rgb(0 0 0 / 0.42));
+  }
+
+  /* Détourage : la coupe du buste se fond doucement, sans cadre visible. */
+  .pastor-portrait-cutout-wrap {
+    filter: drop-shadow(0 30px 48px rgb(0 0 0 / 0.5));
+  }
+  .pastor-portrait-cutout {
+    -webkit-mask-image: linear-gradient(to bottom, #000 0 94%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0 94%, transparent 100%);
+  }
+  @media (min-width: 1024px) {
+    .pastor-portrait-glow { inset: -18% -14% -12%; }
+  }
+
+  .pastor-ghost { display: none; }
+  @media (min-width: 1024px) {
+    .pastor-ghost {
+      display: block;
+      position: absolute;
+      top: 50%;
+      right: calc(100% + 0.75rem);
+      z-index: -1;
+      writing-mode: vertical-rl;
+      transform: translateY(-50%) rotate(180deg);
+      font-size: clamp(3.5rem, 6vw, 5.5rem);
+      line-height: 1;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      color: rgb(var(--text-rgb) / 0.06);
+      pointer-events: none;
+      user-select: none;
+    }
+  }
+
+  .pastor-pattern {
+    position: absolute;
+    inset: -1.5rem -1rem;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.16;
+    background-image: radial-gradient(rgb(var(--text-rgb) / 0.5) 1px, transparent 1px);
+    background-size: 16px 16px;
+    -webkit-mask-image: radial-gradient(72% 72% at 82% 18%, #000 0%, transparent 78%);
+    mask-image: radial-gradient(72% 72% at 82% 18%, #000 0%, transparent 78%);
+  }
+  @media (min-width: 1024px) {
+    .pastor-pattern {
+      inset: -2.5rem -2rem;
+      background-size: 20px 20px;
+    }
+  }
+
+  .pastor-points li {
+    position: relative;
+    padding-left: 1.9rem;
+    font-size: 0.9375rem;
+    line-height: 2.05;
+    color: rgb(var(--text-muted-rgb));
+  }
+  .pastor-points li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 1rem;
+    width: 20px;
+    height: 1px;
+    background: rgb(var(--brand-red-rgb) / 0.85);
+  }
+
+  .pastor-cta {
+    @apply relative inline-flex items-center justify-center gap-2 overflow-hidden border px-7 text-[11.5px] font-semibold uppercase;
+    line-height: 48px;
+    letter-spacing: 0.18em;
+    isolation: isolate;
+    border-color: rgb(var(--brand-red-rgb) / 0.55);
+    color: rgb(var(--text-rgb));
+    transition: border-color 0.3s ease, color 0.3s ease;
+  }
+  .pastor-cta::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -14%;
+    right: -14%;
+    z-index: -1;
+    background: rgb(var(--brand-red-rgb) / 0.92);
+    transform: skewX(-18deg) translateX(-135%);
+    transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .pastor-cta:hover {
+    color: #fff;
+    border-color: rgb(var(--brand-red-rgb));
+  }
+  .pastor-cta:hover::before { transform: skewX(-18deg) translateX(0); }
+
   /* Deux verrous détourés : lettrage blanc en thème sombre, logo couleur en
      thème clair. Aucun socle n'est nécessaire, ni en clair ni en sombre. */
   .logo-plate { @apply flex shrink-0 items-center justify-center; }
@@ -662,6 +947,33 @@ html[style*="--custom-theme-active"] .live-dot::before { background: color-mix(i
     animation: text-in 0.7s var(--anim-reveal-ease, cubic-bezier(0.22, 1, 0.36, 1)) 0.22s both;
   }
 
+  /* ─── Réglages back-office : révélation désactivée ───
+     Les blocs restent visibles, sans fondu ni cascade de textes. */
+  html.anim-no-reveal .reveal,
+  html.anim-no-reveal .evt-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  html.anim-no-reveal .reveal.in :is(
+    .section-label, .section-eyebrow, .section-title, .card-title, h3,
+    p:not([class*="opacity"]), .btn-primary, .btn-ghost, .btn-link,
+    .rule-accent, .explore-card-photo
+  ) {
+    animation: none !important;
+  }
+
+  /* ─── Transition entre pages (durée pilotée au back-office) ─── */
+  @keyframes page-enter {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: none; }
+  }
+  /* `backwards` et non `both` : un transform résiduel après l'animation
+     créerait un bloc conteneur et déplacerait les fenêtres fixes hors écran. */
+  .page-enter {
+    animation: page-enter var(--anim-page-duration, 0.5s) var(--anim-reveal-ease, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+  }
+
   /* ─── Keyframe Animations ─── */
   .animate-fade-up   { animation: fadeUp 1s cubic-bezier(0.22,1,0.36,1) forwards; }
   .animate-fade-in   { animation: fadeIn 0.8s ease-out forwards; }
@@ -684,6 +996,26 @@ html[style*="--custom-theme-active"] .live-dot::before { background: color-mix(i
     will-change: transform;
   }
   @keyframes heroZoom { from { transform: scale(1); } to { transform: scale(1.09); } }
+
+  /* Lecture automatique du diaporama : le filet se remplit sur la durée
+     d'une diapositive, puis repart à zéro. */
+  @keyframes heroProgress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  .hero-progress-bar {
+    transform-origin: left center;
+    animation-name: heroProgress;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+
+  /* Indice de défilement : un filet qui respire, sans rebond. */
+  @keyframes heroHint {
+    0%, 100% { transform: scaleY(0.35); opacity: 0.3; }
+    50% { transform: scaleY(1); opacity: 0.8; }
+  }
+  .hero-scroll-hint {
+    transform-origin: top center;
+    animation: heroHint 2.4s ease-in-out infinite;
+  }
 
   /* ─── Hero intérieur — wipe d'ouverture + lueur de séparation ─── */
   .hero-reveal-wipe {
@@ -741,10 +1073,12 @@ html[style*="--custom-theme-active"] .live-dot::before { background: color-mix(i
   @media (prefers-reduced-motion: reduce) {
     .hero-reveal-wipe,
     .hero-reveal-wipe.hero-slide-zoom,
-    .hero-slide-zoom {
+    .hero-slide-zoom,
+    .hero-scroll-hint {
       animation: none;
       transform: none;
     }
+    .hero-progress-bar { animation: none; }
   }
 
   /* ─── Pulse (Bleu accent) ─── */
@@ -774,7 +1108,7 @@ html[style*="--custom-theme-active"] .live-dot::before { background: color-mix(i
 
   /* ─── Nav hover zoom ─── */
   .nav-item-zoom {
-    transition: transform 0.3s cubic-bezier(0.22,1,0.36,1), color 0.2s ease, background-color 0.2s ease;
+    transition: transform var(--anim-hover-duration, 0.3s) var(--anim-hover-ease, cubic-bezier(0.22,1,0.36,1)), color 0.2s ease, background-color 0.2s ease;
   }
   .nav-item-zoom:hover { transform: scale(1.04); }
 
@@ -787,13 +1121,32 @@ html[style*="--custom-theme-active"] .live-dot::before { background: color-mix(i
 
   /* ─── Card parallax hover ─── */
   .card-parallax {
-    transition: transform 0.4s cubic-bezier(0.22,1,0.36,1), box-shadow 0.4s ease;
+    transition: transform var(--anim-hover-duration, 0.4s) var(--anim-hover-ease, cubic-bezier(0.22,1,0.36,1)),
+                box-shadow var(--anim-hover-duration, 0.4s) var(--anim-hover-ease, cubic-bezier(0.22,1,0.36,1));
     transform-style: preserve-3d;
     perspective: 800px;
   }
   .card-parallax:hover {
     transform: translateY(-6px) scale(1.02);
     box-shadow: 0 20px 50px rgba(0,0,0,0.3), 0 8px 20px rgba(227, 34, 31, 0.08);
+  }
+
+  /* ─── Réglages back-office : effets de survol désactivés ─── */
+  html.anim-no-hover .card-parallax {
+    transition: none;
+  }
+  html.anim-no-hover .card-parallax:hover {
+    transform: none;
+    box-shadow: none;
+  }
+  html.anim-no-hover .nav-item-zoom:hover,
+  html.anim-no-hover .blog-img-zoom:hover,
+  html.anim-no-hover [class*="hover:-translate"]:hover,
+  html.anim-no-hover [class*="hover:scale"]:hover {
+    transform: none !important;
+  }
+  html.anim-no-hover .group:hover [class*="group-hover:scale"] {
+    transform: none !important;
   }
 
   /* ─── Glass card ─── */
@@ -1066,4 +1419,15 @@ html[style*="--custom-theme-active"] .live-dot::before { background: color-mix(i
       border-top-color: rgba(255, 255, 255, 0.04) !important;
     }
   }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   9. BEBAS NEUE — graisse unique
+   Bebas Neue n'est livrée qu'en 400. Le `font-weight: 700` hérité de
+   `h1…h6` (base Tailwind) force le navigateur à synthétiser une graisse
+   qui écrase et « coince » les capitales condensées. On neutralise cette
+   synthèse partout où `.font-hero` est utilisé.
+   ═══════════════════════════════════════════════════════════════════════ */
+.font-hero {
+  font-weight: 400;
+}
 

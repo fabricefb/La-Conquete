@@ -246,9 +246,10 @@ export interface ContactMessage {
 }
 
 // ─── Theme Settings ──────────────────────────────────────────────
-export type ButtonStyle = 'pill' | 'rounded' | 'sharp' | 'outline' | 'gradient';
-export type CardStyle = 'glass' | 'flat' | 'bordered' | 'shadowed' | 'glass-bordered';
-export type BorderRadius = 'none' | 'small' | 'medium' | 'large' | 'full';
+/* 'default' = charte en ligne inchangée (Bebas Neue + Poppins, verres). */
+export type ButtonStyle = 'default' | 'pill' | 'rounded' | 'sharp' | 'outline' | 'gradient';
+export type CardStyle = 'default' | 'glass' | 'flat' | 'bordered' | 'shadowed' | 'glass-bordered';
+export type BorderRadius = 'default' | 'none' | 'small' | 'medium' | 'large' | 'full';
 
 export interface ThemeSettings {
   id: number;
@@ -289,6 +290,7 @@ export interface Toast {
 
 // ─── Admin Tabs ──────────────────────────────────────────────────
 export type AdminTab =
+  | 'my_space'
   | 'dashboard'
   | 'settings'
   | 'contents'
@@ -299,6 +301,7 @@ export type AdminTab =
   | 'ministries'
   | 'media_communication'
   | 'testimonials'
+  | 'prieres'
   | 'messages'
   | 'pastors'
   | 'alerts'
@@ -319,6 +322,7 @@ export type AdminTab =
   | 'annonces'
   | 'communiques'
   | 'emissions'
+  | 'verse_day'
   | 'articles'
   | 'activity_cards'
   | 'visuals';
@@ -399,6 +403,15 @@ export interface PrayerRequest {
   prayed_by: string | null;
   prayed_at: string | null;
   created_at: string;
+  /* Colonnes de la migration 35 — absentes si elle n'a pas encore été exécutée. */
+  visibility?: 'privee' | 'publique' | 'intercesseurs' | 'pastoral' | 'confidentiel';
+  urgency?: 'normale' | 'importante' | 'urgente';
+  prayer_count?: number;
+  expires_at?: string | null;
+  response?: string | null;
+  responded_by?: string | null;
+  responded_at?: string | null;
+  updated_at?: string | null;
 }
 
 export interface DailyThought {
@@ -983,6 +996,7 @@ export interface Creneau {
   type: CreneauType;
   status: CreneauStatus;
   target_roles: string[];
+  target_department_id?: string | null;
   created_at: string;
   updated_at: string;
 }

@@ -141,7 +141,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         duration = third;
       }
 
-      const id = crypto.randomUUID();
+      /* `crypto.randomUUID` n'existe qu'en contexte sécurisé (HTTPS/localhost) :
+         sans repli, addToast levait et bloquait tout ce qui le suivait. */
+      const id = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
       const newToast: Toast = { id, type, message, duration };
       setToasts((prev) => [...prev, newToast]);
     },

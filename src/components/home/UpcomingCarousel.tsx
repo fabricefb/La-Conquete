@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Bell, Calendar, Clock, MapPin } from '../../lib/icons';
 import { CHURCH } from '../../lib/church';
-import { SERVICE_TIMES } from '../../lib/services';
+import { useServiceTimes } from '../../lib/hooks/useServiceTimes';
+import type { ServiceTime } from '../../lib/services';
 import { imageSrcSet } from '../../lib/images';
 import type { Page } from '../../lib/navigation';
 import type { ChurchEvent } from '../../types';
@@ -30,8 +31,12 @@ const SERVICE_IMAGES: Record<number, string> = {
   5: '/church-photo-1.webp',
 };
 
-function weeklySlides(overrides: Record<number, string>): Slide[] {
-  return SERVICE_TIMES.slice(0, 4).map((s) => ({
+function weeklySlides(
+  times: readonly ServiceTime[],
+  overrides: Record<number, string>,
+  ctas: Record<number, string>,
+): Slide[] {
+  return times.slice(0, 4).map((s) => ({
     key: `service-${s.weekday}`,
     label: 'Programme hebdomadaire',
     badge: s.day,
@@ -39,7 +44,7 @@ function weeklySlides(overrides: Record<number, string>): Slide[] {
     time: s.time,
     description: SERVICE_DESCRIPTIONS[s.weekday],
     image: overrides[s.weekday] || SERVICE_IMAGES[s.weekday] || '/church-photo-2.webp',
-    cta: 'Nos programmes',
+    cta: ctas[s.weekday] || 'Nos programmes',
     page: 'activities',
   }));
 }
@@ -80,10 +85,12 @@ interface UpcomingCarouselProps {
   events: ChurchEvent[];
   agenda: AgendaSettings;
   serviceImages?: Record<number, string>;
+  serviceCtas?: Record<number, string>;
   onNavigate: (page: Page) => void;
 }
 
-export function UpcomingCarousel({ events, agenda, serviceImages = {}, onNavigate }: UpcomingCarouselProps) {
+export function UpcomingCarousel({ events, agenda, serviceImages = {}, serviceCtas = {}, onNavigate }: UpcomingCarouselProps) {
+  const serviceTimes = useServiceTimes();
   const [index, setIndex] = useState(0);
   const startX = useRef<number | null>(null);
 
@@ -106,7 +113,7 @@ export function UpcomingCarousel({ events, agenda, serviceImages = {}, onNavigat
     page: 'events',
   };
 
-  const slides = [featured, ...upcoming.map(eventToSlide), ...weeklySlides(serviceImages)];
+  const slides = [featured, ...upcoming.map(eventToSlide), ...weeklySlides(serviceTimes, serviceImages, serviceCtas)];
 
   const go = (next: number) => {
     setIndex(((next % slides.length) + slides.length) % slides.length);

@@ -2,17 +2,24 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
-import { db, supabase } from '../lib/supabase';
+import { db, supabase, lenientInsert } from '../lib/supabase';
 import { formatDate } from '../lib/date';
 import {
   Calendar, Bell, Heart, MapPin, Users, Clock, CheckCircle,
   MessageSquare, BookOpen, Star, ChevronRight, ChevronDown, Plus, Send, User, Shield, Home, X, ClipboardList, Quote, Sparkles, Eye, EyeOff, AlertTriangle,
+  Building2, MonitorPlay, Megaphone, UserCheck, Share2, Trash2, KeyRound,
 } from '../lib/icons';
 import { isJoinableDepartment, sortDepartmentsForMembership } from '../lib/membership';
+import {
+  parseVerseConfig, getDailyVerse, ensureVerseFont,
+  VERSE_DAY_SETTING_KEY, type DailyVerse, type VerseDayConfig,
+} from '../lib/verseDay';
 import { ProtocolSection } from '../components/dashboard/ProtocolSection';
 import { DepartmentSection } from '../components/dashboard/DepartmentSection';
 import { MediaCenterSection } from '../components/dashboard/MediaCenterSection';
 import { EvangelismDashboardSection } from '../components/dashboard/EvangelismDashboardSection';
+import { SecretariatCommunications } from '../components/dashboard/SecretariatCommunications';
+import { tabsForProfile, canEnterServiceSpace } from '../lib/adminAccess';
 import { useEventReminders } from '../lib/hooks/useEventReminders';
 import type { ChurchEvent, PrayerRequest as PrayerReqType, NotificationItem } from '../types';
 import type { Page } from '../lib/navigation';
@@ -27,6 +34,15 @@ import { EvtReveal } from '../components/EvtReveal';
 
 interface DashboardPageProps {
   onNavigate: (page: Page) => void;
+}
+
+/* Le mur n'affiche que les requêtes publiées par l'équipe (ou les siennes).
+   Avant la migration 35, la colonne visibility n'existe pas : tout le mur
+   reste visible comme avant. */
+function visibleOnWall(r: PrayerReqType, userId?: string | null): boolean {
+  if (r.is_confidential) return false;
+  if (r.visibility === undefined) return true;
+  return r.visibility === 'publique' || (!!userId && r.user_id === userId);
 }
 
 interface StatCard {
@@ -52,6 +68,18 @@ interface JoinableDept {
   accent_color: string | null;
   icon_name: string | null;
 }
+
+const CRENEAU_TYPE_LABELS: Record<string, string> = {
+  visite: 'Visite',
+  entretien: 'Entretien',
+  culte: 'Culte',
+  reunion: 'Réunion',
+  formation: 'Formation',
+  evangelisation: 'Évangélisation',
+  priere: 'Prière',
+  suivi: 'Suivi',
+  autre: 'Autre',
+};
 
 /* ═══════════════════════════════════════════════════════════════════
    DeptMemberCount — petit composant pour afficher le nombre de membres
@@ -80,7 +108,7 @@ function DeptMemberCount({ departmentId }: { departmentId: string }) {
    ═══════════════════════════════════════════════════════════════════ */
 
 export function DashboardPage({ onNavigate }: DashboardPageProps) {
-  const { user, profile, refreshProfile, profileLoading } = useAuth();
+  const { user, profile, refreshProfile, profileLoading, isFullAdmin } = useAuth();
   const { addToast } = useToast();
   const { colorMode, toggleColorMode } = useDynamicTheme();
 
@@ -99,14 +127,20 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
   const [deptRequestSubmitting, setDeptRequestSubmitting] = useState(false);
   const [declareMemberSubmitting, setDeclareMemberSubmitting] = useState(false);
   const [showJoinForm, setShowJoinForm] = useState(false);
+  const [showJoinCard, setShowJoinCard] = useState(false);
   const [joinDeptId, setJoinDeptId] = useState('');
   const [joinMotivation, setJoinMotivation] = useState('');
   const [incomingDeptReqs, setIncomingDeptReqs] = useState<any[]>([]);
   const [deptReqProcessing, setDeptReqProcessing] = useState<string | null>(null);
 
+  // ── Créneaux des serviteurs ───────────────────────────────────
+  const [myCreneaux, setMyCreneaux] = useState<any[]>([]);
+  const [myCreneauStatus, setMyCreneauStatus] = useState<Record<string, string>>({});
+  const [creneauBusy, setCreneauBusy] = useState<string | null>(null);
+
   // ── Role request state ────────────────────────────────────────
   const [showRoleRequest, setShowRoleRequest] = useState(false);
-  const [roleRequestForm, setRoleRequestForm] = useState({ requested_role: '', reason: '' });
+  const [roleRequestForm, setRoleRequestForm] = useState({ requested_role: '', motivation: '' });
   const [roleRequestSubmitting, setRoleRequestSubmitting] = useState(false);
 
   // ── Notification dropdown state ───────────────────────────────
@@ -115,8 +149,6 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
 
   // ── Espace Pastoral: Accordion & Form State ────────────────────
   const [openAccordion, setOpenAccordion] = useState<number | null>(null);
-  const [visitForm, setVisitForm] = useState({ name: '', phone: '', address: '', motif: '', timeOfDay: 'Matin', dayRange: 'Lundi-Vendredi' });
-  const [visitSubmitting, setVisitSubmitting] = useState(false);
   const [pastoralPrayerForm, setPastoralPrayerForm] = useState({ name: '', email: '', content: '', hideName: false, visibility: 'public' as 'public' | 'pastoral' | 'confidentiel' });
   const [pastoralPrayerSubmitting, setPastoralPrayerSubmitting] = useState(false);
   const [evalAnswers, setEvalAnswers] = useState<Record<number, number>>({});
@@ -127,6 +159,9 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
   // ── My Requests state ─────────────────────────────────────────
   const [myRequests, setMyRequests] = useState<any[]>([]);
   const [myRequestsLoading, setMyRequestsLoading] = useState(false);
+  const [deletingItemId, setDeletingItemId] = useState<string | null>(null);
+  const [pwForm, setPwForm] = useState({ next: '', confirm: '' });
+  const [pwBusy, setPwBusy] = useState(false);
 
   // ── Eval sub-accordion state ──────────────────────────────────
   const [openEvalCat, setOpenEvalCat] = useState<string | null>(null);
@@ -147,11 +182,17 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
   const [testimonyAnonymous, setTestimonyAnonymous] = useState(false);
   const [testimonySubmitting, setTestimonySubmitting] = useState(false);
   const [testimonySubmitted, setTestimonySubmitted] = useState(false);
-  const [userTestimonies, setUserTestimonies] = useState<any[]>([]);
+  const [publishedTestimonies, setPublishedTestimonies] = useState<any[]>([]);
 
-  // ── Daily verse / Hero state ────────────────────────────────
-  const [dailyVerse, setDailyVerse] = useState<any>(null);
-  const [heroExhortation, setHeroExhortation] = useState<string>('Que la paix du Seigneur soit avec vous aujourd\'hui !');
+  // ── Verset du jour (système automatisé, comme sur l'accueil) ─
+  const [dailyVerse, setDailyVerse] = useState<DailyVerse | null>(null);
+  const [verseConfig, setVerseConfig] = useState<VerseDayConfig>(() => parseVerseConfig(null));
+
+  // ── Événements : réponses et partage ────────────────────────
+  const [eventRsvps, setEventRsvps] = useState<Record<string, 'going' | 'maybe' | 'not_going'>>({});
+  const [eventRsvpStats, setEventRsvpStats] = useState<Record<string, { going: number; maybe: number }>>({});
+  const [rsvpBusy, setRsvpBusy] = useState<string | null>(null);
+  const [shareKey, setShareKey] = useState<string | null>(null);
 
   // ── Event Reminders (3x/day) ────────────────────────────────
   const { upcomingReminders } = useEventReminders();
@@ -216,6 +257,10 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
     !!profile?.pastor_category ||
     (profile?.role_level ?? 0) >= 4;
 
+  // Les créneaux sont adressés aux serviteurs (chef de département et au-dessus),
+  // pas à tous les membres : un simple membre ne doit pas pouvoir y répondre.
+  const canServe = profile?.is_admin === true || (profile?.role_level ?? 0) >= 3;
+
   // ── Fetch all dashboard data ────────────────────────────────────
   useEffect(() => {
     if (!user) return;
@@ -244,27 +289,20 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           .order('created_at', { ascending: false })
           .limit(5);
 
-        // 2b. Daily verse
-        const todayStr = new Date().toISOString().split('T')[0];
-        const { data: verseData } = await supabase
-          .from('daily_verses')
-          .select('*')
-          .eq('verse_date', todayStr)
-          .eq('is_active', true)
-          .limit(1)
-          .single();
-
-        // 2c. Default exhortation from site_settings
-        const defaultExhortation = await db.getSetting('hero_default_exhortation').catch(() => null);
+        // 2b. Verset du jour — même source que l'accueil (Bible LSG embarquée)
+        try {
+          const rawVerseConfig = await db.getSetting(VERSE_DAY_SETTING_KEY).catch(() => null);
+          const config = parseVerseConfig(rawVerseConfig);
+          const verse = await getDailyVerse(config);
+          if (!cancelled) {
+            setVerseConfig(config);
+            setDailyVerse(verse);
+          }
+        } catch {
+          /* pas de verset : la carte reste masquée */
+        }
 
         if (cancelled) return;
-
-        if (verseData) {
-          setDailyVerse(verseData);
-        }
-        if (defaultExhortation) {
-          setHeroExhortation(defaultExhortation);
-        }
 
         // 3. Count queries for stats
         const [evtRes, prayRes, visitRes, memberRes] = await Promise.all([
@@ -334,8 +372,30 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         }));
 
         setEvents((eventData || []) as ChurchEvent[]);
-        setPrayers((prayerData || []) as PrayerReqType[]);
+        setPrayers(((prayerData || []) as PrayerReqType[]).filter((r) => visibleOnWall(r, userId)));
         setDepartments(userDepts);
+
+        // 4b. Réponses aux événements (je confirme / j'aime) de toute l'église
+        const eventIds = (eventData || []).map((e: any) => e.id);
+        if (eventIds.length > 0) {
+          const { data: rsvpRows } = await supabase
+            .from('event_rsvps')
+            .select('user_id, event_id, status')
+            .in('event_id', eventIds);
+          if (!cancelled && rsvpRows) {
+            const mine: Record<string, 'going' | 'maybe' | 'not_going'> = {};
+            const counts: Record<string, { going: number; maybe: number }> = {};
+            for (const row of rsvpRows as any[]) {
+              const bucket = counts[row.event_id] || { going: 0, maybe: 0 };
+              if (row.status === 'going') bucket.going += 1;
+              if (row.status === 'maybe') bucket.maybe += 1;
+              counts[row.event_id] = bucket;
+              if (row.user_id === userId) mine[row.event_id] = row.status;
+            }
+            setEventRsvps(mine);
+            setEventRsvpStats(counts);
+          }
+        }
 
         // Départements ouverts aux inscriptions : Média d'abord, Évangélisation ensuite
         const { data: openDeptData } = await supabase
@@ -505,10 +565,12 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
     if (!user) return;
     setMyRequestsLoading(true);
     try {
-      const [visitRes, prayerRes, deptRes] = await Promise.all([
-        supabase.from('visit_requests').select('id, reason, status, created_at, response, responded_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5),
-        supabase.from('prayer_requests').select('id, content, status, created_at, visibility, is_confidential').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5),
+      const [visitRes, prayerRes, deptRes, testimonyRes] = await Promise.all([
+        /* `requester_id` : nom de colonne réel de visit_requests côté cloud. */
+        supabase.from('visit_requests').select('id, reason, status, created_at, response, responded_at').eq('requester_id', user.id).order('created_at', { ascending: false }).limit(5),
+        supabase.from('prayer_requests').select('id, content, status, created_at, is_confidential, visibility').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5),
         supabase.from('department_requests').select('id, department_id, status, created_at, departments(name)').eq('user_id', user.id).neq('status', 'accepte').order('created_at', { ascending: false }).limit(5),
+        supabase.from('member_testimonies').select('id, content, status, created_at, is_anonymous').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5),
       ]);
 
       const ACCEPTED_STATUSES = ['accepte', 'accepted', 'termine', 'repondu', 'answered', 'traite', 'ferme'];
@@ -528,6 +590,9 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           items.push({ type: 'department', id: r.id, label: `Departement: ${r.departments?.name || 'N/A'}`, status: r.status, date: r.created_at });
         }
       });
+      (testimonyRes.data || []).forEach((r: any) => {
+        items.push({ type: 'testimony', id: r.id, label: `Témoignage : ${r.content?.slice(0, 55) || ''}${(r.content || '').length > 55 ? '…' : ''}`, status: r.status, date: r.created_at });
+      });
       setPendingDeptIds(
         (deptRes.data || [])
           .filter((r: any) => !ACCEPTED_STATUSES.includes(r.status))
@@ -540,6 +605,56 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       console.error('Load my requests error:', err);
     } finally {
       setMyRequestsLoading(false);
+    }
+  };
+
+  // ── Supprimer sa propre requête / son propre témoignage ──────
+  const handleDeleteMyItem = async (req: any) => {
+    const isPrayer = req.type === 'prayer';
+    if (!window.confirm(isPrayer
+      ? 'Supprimer cette requête de prière ? Cette action est définitive.'
+      : 'Supprimer ce témoignage ? Il sera aussi retiré du mur et du site. Cette action est définitive.')) return;
+    setDeletingItemId(req.type + req.id);
+    try {
+      const { error } = await supabase
+        .from(isPrayer ? 'prayer_requests' : 'member_testimonies')
+        .delete()
+        .eq('id', req.id);
+      if (error) throw error;
+      addToast(isPrayer ? 'Requête de prière supprimée.' : 'Témoignage supprimé.', 'success');
+      await loadMyRequests();
+      if (!isPrayer) void fetchPublishedTestimonies();
+    } catch {
+      addToast('Suppression impossible pour le moment.', 'error');
+    } finally {
+      setDeletingItemId(null);
+    }
+  };
+
+  // ── Changement de mot de passe ────────────────────────────────
+  const handlePasswordChange = async () => {
+    if (pwForm.next.length < 6) {
+      addToast('Le mot de passe doit contenir au moins 6 caractères.', 'error');
+      return;
+    }
+    if (pwForm.next !== pwForm.confirm) {
+      addToast('Les deux mots de passe ne correspondent pas.', 'error');
+      return;
+    }
+    setPwBusy(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: pwForm.next });
+      if (error) throw error;
+      addToast('Mot de passe mis à jour.', 'success');
+      setPwForm({ next: '', confirm: '' });
+    } catch (e: any) {
+      const msg = e?.message || '';
+      addToast(msg.toLowerCase().includes('should be at least') || msg.toLowerCase().includes('6 characters')
+        ? 'Le mot de passe doit contenir au moins 6 caractères.'
+        : 'Modification impossible. Déconnectez-vous, reconnectez-vous puis réessayez.',
+        'error');
+    } finally {
+      setPwBusy(false);
     }
   };
 
@@ -578,7 +693,9 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
     }
     setPrayerSubmitting(true);
     try {
-      const { error } = await supabase.from('prayer_requests').insert({
+      /* Insertion tolérante : colonnes absentes retirées automatiquement
+         (urgence / expiration ajoutés par la migration 35). */
+      const { error } = await lenientInsert('prayer_requests', {
         user_id: newPrayerAnonymous ? null : user?.id,
         author_name: profile?.full_name || 'Anonyme',
         content: newPrayerContent.trim(),
@@ -588,8 +705,13 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         urgency: newPrayerUrgency,
         expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
       });
-      if (error) throw error;
-      addToast('Votre requête de prière a été soumise. 🙏', 'success');
+      if (error) throw new Error(error);
+      addToast(
+        newPrayerConfidential
+          ? 'Votre requête a été transmise à l’équipe pastorale. 🙏'
+          : 'Votre requête a été transmise. Elle apparaîtra sur le mur après validation. 🙏',
+        'success',
+      );
       setNewPrayerContent('');
       setNewPrayerConfidential(false);
       setNewPrayerAnonymous(false);
@@ -603,7 +725,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         .neq('status', 'answered')
         .order('created_at', { ascending: false })
         .limit(10);
-      if (refreshed) setPrayers(refreshed as PrayerReqType[]);
+      if (refreshed) setPrayers((refreshed as PrayerReqType[]).filter((r) => visibleOnWall(r, user?.id)));
     } catch {
       addToast('Erreur lors de la soumission de la requête.', 'error');
     } finally {
@@ -632,8 +754,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       setTestimonyCategory('general');
       setTestimonyAnonymous(false);
       setTestimonySubmitted(true);
-      fetchUserTestimonies();
       setShowTestimonyForm(false);
+      void loadMyRequests();
     } catch {
       addToast('Erreur lors de la soumission du témoignage.', 'error');
     } finally {
@@ -641,23 +763,156 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
     }
   };
 
-  const fetchUserTestimonies = useCallback(async () => {
-    if (!user) return;
+  /* Mur des témoignages : les témoignages membres approuvés/publiés ET ceux
+     publiés par l'équipe depuis le back-office (table testimonials). */
+  const fetchPublishedTestimonies = useCallback(async () => {
     try {
-      const { data } = await supabase
-        .from('member_testimonies')
-        .select('id, content, category, is_anonymous, status, published_at, created_at, reviewed_by, reviewer_profiles:user_profiles!reviewed_by(full_name, role_level)')
-        .eq('user_id', user.id)
-        .in('status', ['published', 'approved'])
-        .order('published_at', { ascending: false })
-        .limit(10);
-      setUserTestimonies(data || []);
+      const [{ data, error }, { data: siteData }] = await Promise.all([
+        supabase
+          .from('member_testimonies')
+          .select('id, user_id, content, category, is_anonymous, admin_comment, published_at, created_at')
+          .in('status', ['approved', 'published'])
+          .order('created_at', { ascending: false })
+          .limit(12),
+        supabase
+          .from('testimonials')
+          .select('id, author_name, content, category, is_anonymous, created_at')
+          .eq('status', 'published')
+          .eq('is_active', true)
+          .order('created_at', { ascending: false })
+          .limit(12),
+      ]);
+      if (error || !data) {
+        setPublishedTestimonies([]);
+        return;
+      }
+      const memberRows = (data as any[]).map((t) => ({ ...t, source: 'member' as const }));
+      const siteRows = (siteData || []).map((t: any) => ({
+        id: t.id,
+        user_id: null,
+        content: t.content,
+        category: t.category || 'general',
+        is_anonymous: t.is_anonymous || false,
+        admin_comment: null,
+        published_at: t.created_at,
+        created_at: t.created_at,
+        source: 'site' as const,
+      }));
+      const merged = [...memberRows, ...siteRows]
+        .filter((t) => (t.source === 'site' ? !t.is_anonymous || !!t.author_name : true))
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+        .slice(0, 12);
+      const authorIds = [...new Set(merged.map((t) => t.user_id).filter(Boolean))];
+      let authors: Record<string, any> = {};
+      if (authorIds.length > 0) {
+        const { data: profiles } = await supabase
+          .from('user_profiles')
+          .select('id, full_name, avatar_url')
+          .in('id', authorIds);
+        authors = Object.fromEntries((profiles || []).map((p: any) => [p.id, p]));
+      }
+      setPublishedTestimonies(merged.map((t) => ({
+        ...t,
+        author: authors[t.user_id] || (t.source === 'site' ? { full_name: t.author_name } : null),
+      })));
     } catch {
-      console.error('Error fetching user testimonies');
+      setPublishedTestimonies([]);
     }
-  }, [user]);
+  }, []);
 
-  useEffect(() => { fetchUserTestimonies(); }, [fetchUserTestimonies]);
+  useEffect(() => { void fetchPublishedTestimonies(); }, [fetchPublishedTestimonies]);
+
+  useEffect(() => { void ensureVerseFont(verseConfig.font); }, [verseConfig.font]);
+
+  /* ── Événements : « J'aime » (intérêt) et « Je confirme » (présence) ──
+     Le schéma ne prévoit pas de table de likes : l'intérêt est stocké
+     comme statut `maybe`, la présence comme `going` dans event_rsvps. */
+  const handleEventResponse = async (eventId: string, status: 'going' | 'maybe') => {
+    if (!user) return;
+    const current = eventRsvps[eventId];
+    setRsvpBusy(eventId);
+    try {
+      if (current === status) {
+        const { error } = await supabase
+          .from('event_rsvps')
+          .delete()
+          .eq('user_id', user.id)
+          .eq('event_id', eventId);
+        if (error) throw error;
+        setEventRsvps((prev) => {
+          const next = { ...prev };
+          delete next[eventId];
+          return next;
+        });
+        setEventRsvpStats((prev) => {
+          const bucket = { ...(prev[eventId] || { going: 0, maybe: 0 }) };
+          bucket[status] = Math.max(0, bucket[status] - 1);
+          return { ...prev, [eventId]: bucket };
+        });
+        addToast('Votre réponse a été retirée.', 'success');
+      } else {
+        const { error } = await supabase
+          .from('event_rsvps')
+          .upsert({ user_id: user.id, event_id: eventId, status }, { onConflict: 'user_id,event_id' });
+        if (error) throw error;
+        setEventRsvps((prev) => ({ ...prev, [eventId]: status }));
+        setEventRsvpStats((prev) => {
+          const bucket = { ...(prev[eventId] || { going: 0, maybe: 0 }) };
+          if (current === 'going' || current === 'maybe') bucket[current] = Math.max(0, bucket[current] - 1);
+          bucket[status] += 1;
+          return { ...prev, [eventId]: bucket };
+        });
+        addToast(
+          status === 'going' ? 'Participation confirmée — à bientôt !' : 'Merci, votre intérêt est noté !',
+          'success',
+        );
+      }
+    } catch {
+      addToast('Impossible d’enregistrer votre réponse pour le moment.', 'error');
+    } finally {
+      setRsvpBusy(null);
+    }
+  };
+
+  const siteLink = (hash: string) => `${window.location.origin}/#${hash}`;
+
+  const copyToClipboard = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      addToast('Lien copié dans le presse-papiers.', 'success');
+    } catch {
+      window.prompt('Copier le lien :', text);
+    }
+  };
+
+  const shareEvent = (evt: ChurchEvent, channel: 'whatsapp' | 'facebook' | 'copy') => {
+    const url = siteLink(`events/${evt.id}`);
+    const dateLabel = formatDate(evt.event_date).full;
+    const text = `${evt.title} — ${dateLabel}${evt.location ? ` · ${evt.location}` : ''}\n${url}`;
+    setShareKey(null);
+    if (channel === 'copy') return void copyToClipboard(text);
+    if (channel === 'whatsapp') {
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      return;
+    }
+    window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, '_blank', 'noopener');
+  };
+
+  const shareTestimony = (testimony: any, channel: 'whatsapp' | 'copy') => {
+    const url = siteLink('home');
+    const text = `« ${testimony.content} »\n— Témoignage partagé à l’Église Évangélique La Conquête\n${url}`;
+    setShareKey(null);
+    if (channel === 'copy') return void copyToClipboard(text);
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  };
+
+  useEffect(() => {
+    const close = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest('[data-share-menu]')) setShareKey(null);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, []);
 
   const TESTIMONY_CATEGORIES = [
     { val: 'general', label: 'Général' },
@@ -669,6 +924,9 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
     { val: 'delivrance', label: 'Délivrance' },
     { val: 'autre', label: 'Autre' },
   ];
+
+  const testimonyCategoryLabel = (value: string) =>
+    TESTIMONY_CATEGORIES.find((c) => c.val === value)?.label ?? 'Autre';
 
   // ── Scroll vers la carte « Devenir membre » ───────────────────
   const scrollToMembership = () => {
@@ -719,6 +977,62 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
   }, [user]);
 
   useEffect(() => { refreshLeaderRequests(); }, [refreshLeaderRequests]);
+
+  // ── Créneaux : chargement et réponse du serviteur ────────────
+  const deptKey = departments.map((d) => d.id).sort().join(',');
+
+  const loadMyCreneaux = useCallback(async () => {
+    if (!user || isVisitor || !canServe) { setMyCreneaux([]); return; }
+    const today = new Date().toISOString().slice(0, 10);
+    const { data: rows } = await supabase
+      .from('creneaux')
+      .select('*')
+      .gte('date', today)
+      .neq('status', 'annule')
+      .order('date')
+      .order('start_time');
+    const myDeptIds = new Set(deptKey ? deptKey.split(',') : []);
+    const visible = ((rows || []) as any[]).filter(
+      (c) => !c.target_department_id || myDeptIds.has(c.target_department_id),
+    );
+    setMyCreneaux(visible);
+
+    const { data: responses } = await supabase
+      .from('creneau_responses')
+      .select('creneau_id, status')
+      .eq('responder_id', user.id);
+    const map: Record<string, string> = {};
+    ((responses || []) as any[]).forEach((r) => { map[r.creneau_id] = r.status; });
+    setMyCreneauStatus(map);
+  }, [user, isVisitor, canServe, deptKey]);
+
+  useEffect(() => { loadMyCreneaux(); }, [loadMyCreneaux]);
+
+  const handleCreneauResponse = async (creneauId: string, status: 'accepte' | 'refuse' | 'termine') => {
+    if (!user) return;
+    setCreneauBusy(creneauId);
+    try {
+      const { error } = await supabase.from('creneau_responses').upsert({
+        creneau_id: creneauId,
+        responder_id: user.id,
+        responder_name: profile?.full_name || profile?.email || null,
+        status,
+        notes: '',
+        responded_at: new Date().toISOString(),
+        completed_at: status === 'termine' ? new Date().toISOString() : null,
+      }, { onConflict: 'creneau_id,responder_id' });
+      if (error) throw error;
+      setMyCreneauStatus((prev) => ({ ...prev, [creneauId]: status }));
+      addToast(
+        status === 'accepte' ? 'Créneau accepté.' : status === 'refuse' ? 'Créneau décliné.' : 'Créneau marqué comme exécuté.',
+        'success',
+      );
+    } catch (err: any) {
+      addToast(err?.message || 'Impossible d’enregistrer votre réponse.', 'error');
+    } finally {
+      setCreneauBusy(null);
+    }
+  };
 
   const handleIncomingDeptRequest = async (req: any, approve: boolean) => {
     if (!user) return;
@@ -889,12 +1203,12 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       const { error } = await supabase.from('role_requests').insert({
         user_id: user.id,
         requested_role: roleRequestForm.requested_role,
-        reason: roleRequestForm.reason || null,
+        motivation: roleRequestForm.motivation || null,
       });
       if (error) throw error;
       addToast('Votre demande de rôle a été envoyée à l\'administrateur.', 'success');
       setShowRoleRequest(false);
-      setRoleRequestForm({ requested_role: '', reason: '' });
+      setRoleRequestForm({ requested_role: '', motivation: '' });
     } catch (err: any) {
       addToast(err.message || 'Erreur lors de l\'envoi de la demande.', 'error');
     } finally {
@@ -905,32 +1219,12 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
   // ── Pre-fill pastoral forms from profile ──────────────────────
   useEffect(() => {
     if (profile) {
-      setVisitForm((f: any) => ({ ...f, name: profile.full_name || '', phone: profile.phone || '' }));
       setPastoralPrayerForm((f: any) => ({ ...f, name: profile.full_name || '', email: profile.email || user?.email || '' }));
     }
   }, [profile, user]);
 
-  // ── Visit form submission ─────────────────────────────────────
-  const handleVisitSubmit = async () => {
-    if (!visitForm.name || !visitForm.address || !visitForm.motif) {
-      addToast('Veuillez remplir tous les champs obligatoires.', 'error'); return;
-    }
-    setVisitSubmitting(true);
-    try {
-      const { error } = await supabase.from('visit_requests').insert({
-        requester_id: user?.id, requester_name: visitForm.name, requester_phone: visitForm.phone || null,
-        beneficiary_name: visitForm.name, beneficiary_phone: visitForm.phone || null, beneficiary_address: visitForm.address,
-        visit_type: 'pastorale' as const, reason: visitForm.motif,
-        preferred_time: `${visitForm.timeOfDay} — ${visitForm.dayRange}`, urgency: 'normale' as const, status: 'en_attente' as const,
-      });
-      if (error) throw error;
-      addToast('Votre demande de visite a été soumise avec succès !', 'success');
-      setVisitForm({ name: profile?.full_name || '', phone: profile?.phone || '', address: '', motif: '', timeOfDay: 'Matin', dayRange: 'Lundi-Vendredi' });
-      setOpenAccordion(null);
-    } catch (err: any) {
-      addToast(err?.message || 'Erreur lors de la soumission.', 'error');
-    } finally { setVisitSubmitting(false); }
-  };
+  /* Formulaire de visite : momentanément indisponible (le formulaire est
+     remplacé par un avis dans l'accordéon Espace pastoral). */
 
   // ── Pastoral prayer form submission ───────────────────────────
   const handlePastoralPrayerSubmit = async () => {
@@ -938,16 +1232,19 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
     setPastoralPrayerSubmitting(true);
     try {
       const isAnon = pastoralPrayerForm.hideName;
-      const { error } = await supabase.from('prayer_requests').insert({
+      /* Valeur « public » du formulaire → « publique » en base (migration 35). */
+      const visibility = pastoralPrayerForm.visibility === 'public' ? 'publique' : pastoralPrayerForm.visibility;
+      const { error } = await lenientInsert('prayer_requests', {
         user_id: isAnon ? null : user?.id,
         author_name: isAnon ? 'Anonyme' : (pastoralPrayerForm.name || user?.email || 'Membre'),
         content: pastoralPrayerForm.content, is_anonymous: isAnon,
-        is_confidential: pastoralPrayerForm.visibility === 'confidentiel', status: 'received', visibility: pastoralPrayerForm.visibility,
+        is_confidential: pastoralPrayerForm.visibility === 'confidentiel', status: 'received', visibility,
       });
-      if (error) throw error;
+      if (error) throw new Error(error);
       addToast('Votre requête de prière a été envoyée ! 🙏', 'success');
       setPastoralPrayerForm({ name: profile?.full_name || '', email: profile?.email || user?.email || '', content: '', hideName: false, visibility: 'public' });
       setOpenAccordion(null);
+      void loadMyRequests();
     } catch (err: any) {
       addToast(err?.message || 'Erreur lors de la soumission.', 'error');
     } finally { setPastoralPrayerSubmitting(false); }
@@ -1087,7 +1384,9 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
             {/* ═══════════════════════════════════════════════════════
                1. WELCOME HEADER
                ═══════════════════════════════════════════════════════ */}
-            <EvtReveal>
+            {/* z-30 : l'animation crée un contexte d'empilement, il faut
+                passer devant les sections suivantes pour le panneau notifs. */}
+            <EvtReveal className="relative z-30">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-10">
                 <div className="flex items-center gap-4">
                   <div className="relative flex h-14 w-14 items-center justify-center rounded-full bg-accent-400/15 ring-2 ring-accent-500/30">
@@ -1253,38 +1552,88 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                 {/* Subtle pattern overlay */}
                 <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)', backgroundSize: '24px 24px' }} />
 
-                <div className="relative flex flex-col items-center justify-center px-6 py-6 sm:py-8 text-center max-h-[150px]">
+                <div className="relative flex flex-col items-center justify-center px-6 py-7 sm:py-9 text-center">
+                  <p className="section-eyebrow mb-3">Verset du jour</p>
                   {dailyVerse ? (
                     <>
-                      {dailyVerse.reference && (
-                        <p className="gold-text text-xs sm:text-sm font-semibold font-display tracking-wide uppercase mb-1.5">
-                          {dailyVerse.reference}
-                        </p>
+                      <p
+                        className="max-w-2xl text-base italic leading-relaxed text-cream/90 sm:text-lg"
+                        style={{ fontFamily: `"${verseConfig.font}", Georgia, "Times New Roman", serif` }}
+                      >
+                        « {dailyVerse.text} »
+                      </p>
+                      <p
+                        className="mt-3 text-xs font-semibold tracking-[0.16em] uppercase sm:text-sm"
+                        style={{ color: verseConfig.accent_color }}
+                      >
+                        {dailyVerse.reference ? `— ${dailyVerse.reference}` : ''}
+                      </p>
+                      {dailyVerse.note && (
+                        <p className="mt-2 max-w-xl text-[11px] italic text-muted">{dailyVerse.note}</p>
                       )}
-                      {dailyVerse.content && (
-                        <p className="text-sm sm:text-base text-cream/90 leading-relaxed italic max-w-2xl line-clamp-2">
-                          « {dailyVerse.content} »
-                        </p>
-                      )}
-                      {dailyVerse.exhortation && (
-                        <p className="text-xs text-muted mt-1.5 max-w-xl line-clamp-1">
-                          {dailyVerse.exhortation}
-                        </p>
+                      {verseConfig.signature && (
+                        <p className="mt-2 text-[11px] text-muted">{verseConfig.signature}</p>
                       )}
                     </>
                   ) : (
-                    <>
-                      <p className="text-sm sm:text-base text-cream/80 leading-relaxed italic max-w-2xl line-clamp-2">
-                        « {heroExhortation} »
-                      </p>
-                      <p className="text-xs text-accent-400/70 mt-2 font-display">
-                        — Église Évangélique La Conquête
-                      </p>
-                    </>
+                    <p className="text-sm text-muted">Le verset du jour arrive…</p>
                   )}
                 </div>
               </div>
             </EvtReveal>
+
+            {/* ═══════════════════════════════════════════════════════
+               1b. COMMUNIQUÉS DU SECRÉTARIAT
+               ═══════════════════════════════════════════════════════ */}
+            {!isVisitor && <SecretariatCommunications />}
+
+            {/* Outils de service : le rôle garde son panneau personnel de membre. */}
+            {!isVisitor && !isFullAdmin && canEnterServiceSpace(profile) && (() => {
+              const allowed = tabsForProfile(profile);
+              const tools: { tab: 'my_space' | 'departments' | 'creneaux' | 'assignments' | 'media_communication' | 'communiques'; label: string; Icon: typeof Users }[] = [
+                { tab: 'my_space', label: 'Mon espace', Icon: Shield },
+                { tab: 'departments', label: 'Départements', Icon: Building2 },
+                { tab: 'creneaux', label: 'Créneaux', Icon: Clock },
+                { tab: 'assignments', label: 'Affectations', Icon: UserCheck },
+                { tab: 'media_communication', label: 'Planification culte', Icon: MonitorPlay },
+                { tab: 'communiques', label: 'Communiqués', Icon: Megaphone },
+              ].filter((tool) => allowed.has(tool.tab));
+              if (tools.length === 0) return null;
+              return (
+                <EvtReveal delay={1}>
+                  <section className="mb-10">
+                    <div className="glass rounded-2xl p-5">
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-semibold text-cream">Mes outils de service</p>
+                          <p className="text-[11px] text-muted">Gérer la vie de l’église depuis votre espace</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => { sessionStorage.setItem('lc_bo_tab', 'my_space'); onNavigate('admin'); }}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-[11px] font-semibold text-cream transition-smooth hover:border-accent-400/50"
+                        >
+                          Ouvrir mon espace <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                        {tools.map(({ tab, label, Icon }) => (
+                          <button
+                            key={tab}
+                            type="button"
+                            onClick={() => { sessionStorage.setItem('lc_bo_tab', tab); onNavigate('admin'); }}
+                            className="flex flex-col items-center gap-2 rounded-xl border border-line/70 bg-white/[0.02] px-3 py-3 text-center transition-smooth hover:border-accent-400/40 hover:bg-white/[0.05]"
+                          >
+                            <Icon className="h-4 w-4 text-accent-400" />
+                            <span className="text-[11px] font-medium text-cream">{label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </section>
+                </EvtReveal>
+              );
+            })()}
 
             {/* ═══════════════════════════════════════════════════════
                1c. DÉPARTEMENT-SPECIFIC SECTIONS (reordered: Mon dept > Media > autres)
@@ -1423,36 +1772,101 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                     </p>
                   </div>
                 ) : (
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {events.slice(0, 3).map((evt, i) => {
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {events.slice(0, 3).map((evt) => {
                       const { day, month, full } = formatDate(evt.event_date);
+                      const mine = eventRsvps[evt.id];
+                      const counts = eventRsvpStats[evt.id] || { going: 0, maybe: 0 };
                       return (
                         <div
                           key={evt.id}
-                          className="glass-card group flex gap-4 p-4 sm:p-5 transition-all duration-300 hover:border-accent-400/20 hover:-translate-y-0.5 cursor-pointer"
-                          onClick={() => onNavigate('events')}
+                          className="glass-card group flex flex-col overflow-hidden transition-all duration-300 hover:border-accent-400/20 hover:-translate-y-0.5"
                         >
-                          {/* Date badge */}
-                          <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-accent-400/10 ring-1 ring-accent-500/20 transition-colors duration-300 group-hover:bg-accent-400/15">
-                            <span className="text-lg font-bold text-accent-400 font-display leading-none">
-                              {day}
-                            </span>
-                            <span className="text-[10px] font-semibold uppercase tracking-wider text-accent-400/80 mt-0.5">
-                              {month}
-                            </span>
-                          </div>
-
-                          <div className="flex-1 min-w-0">
-                            <h3 className="text-sm sm:text-base font-semibold text-cream truncate mb-1">
-                              {evt.title}
-                            </h3>
-                            <div className="flex items-center gap-2 text-xs text-muted">
-                              <MapPin className="h-3.5 w-3.5 shrink-0" />
-                              <span className="truncate">{evt.location || 'Lieu à confirmer'}</span>
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('events')}
+                            className="relative block w-full text-left"
+                          >
+                            {evt.image_url ? (
+                              <img
+                                src={evt.image_url}
+                                alt=""
+                                aria-hidden="true"
+                                loading="lazy"
+                                className="h-32 w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                              />
+                            ) : (
+                              <div className="flex h-32 w-full items-center justify-center bg-gradient-to-br from-accent-600/20 via-ink-900 to-ink-950">
+                                <Calendar className="h-9 w-9 text-accent-400/40" />
+                              </div>
+                            )}
+                            <div className="absolute left-3 top-3 flex h-12 w-12 flex-col items-center justify-center rounded-xl bg-ink-950/80 ring-1 ring-white/10 backdrop-blur">
+                              <span className="font-display text-base font-bold leading-none text-accent-400">{day}</span>
+                              <span className="mt-0.5 text-[9px] font-semibold uppercase tracking-wider text-accent-400/80">{month}</span>
                             </div>
-                            <span className="mt-1.5 inline-block rounded-full bg-sky-100/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
-                              {evt.category}
-                            </span>
+                            <div className="p-4">
+                              <h3 className="truncate text-sm font-semibold text-cream">{evt.title}</h3>
+                              <p className="mt-1 text-[11px] text-muted">{full}</p>
+                              <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                                <MapPin className="h-3.5 w-3.5 shrink-0" />
+                                <span className="truncate">{evt.location || 'Lieu à confirmer'}</span>
+                              </div>
+                            </div>
+                          </button>
+
+                          <div className="mt-auto flex items-center justify-between gap-2 border-t border-white/5 px-2.5 py-2">
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => void handleEventResponse(evt.id, 'maybe')}
+                                disabled={rsvpBusy === evt.id}
+                                aria-pressed={mine === 'maybe'}
+                                title="J’aime — ça m’intéresse"
+                                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                                  mine === 'maybe'
+                                    ? 'bg-rose-500/15 text-rose-300'
+                                    : 'text-muted hover:bg-white/5 hover:text-cream'
+                                }`}
+                              >
+                                <Heart className={`h-3.5 w-3.5 ${mine === 'maybe' ? 'fill-current' : ''}`} />
+                                J’aime
+                                {counts.maybe > 0 && <span className="tabular-nums">{counts.maybe}</span>}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleEventResponse(evt.id, 'going')}
+                                disabled={rsvpBusy === evt.id}
+                                aria-pressed={mine === 'going'}
+                                title="Je confirme ma présence"
+                                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                                  mine === 'going'
+                                    ? 'bg-emerald-500/15 text-emerald-300'
+                                    : 'text-muted hover:bg-white/5 hover:text-cream'
+                                }`}
+                              >
+                                <CheckCircle className="h-3.5 w-3.5" />
+                                Je confirme
+                                {counts.going > 0 && <span className="tabular-nums">{counts.going}</span>}
+                              </button>
+                            </div>
+
+                            <div className="relative" data-share-menu>
+                              <button
+                                type="button"
+                                onClick={() => setShareKey(shareKey === `event:${evt.id}` ? null : `event:${evt.id}`)}
+                                aria-label={`Partager l’événement ${evt.title}`}
+                                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-white/5 hover:text-cream"
+                              >
+                                <Share2 className="h-4 w-4" />
+                              </button>
+                              {shareKey === `event:${evt.id}` && (
+                                <div className="absolute bottom-full right-0 z-20 mb-2 w-44 overflow-hidden rounded-xl border border-line bg-ink-950 shadow-2xl shadow-black/50">
+                                  <button type="button" onClick={() => shareEvent(evt, 'whatsapp')} className="block w-full px-3 py-2 text-left text-xs text-cream hover:bg-white/5">WhatsApp</button>
+                                  <button type="button" onClick={() => shareEvent(evt, 'facebook')} className="block w-full px-3 py-2 text-left text-xs text-cream hover:bg-white/5">Facebook</button>
+                                  <button type="button" onClick={() => shareEvent(evt, 'copy')} className="block w-full px-3 py-2 text-left text-xs text-cream hover:bg-white/5">Copier le lien</button>
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
                       );
@@ -1834,16 +2248,49 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                         </div>
                       </div>
                     ) : (
-                      <div className="glass-card p-5 sm:p-6">
-                        <div className="mb-4">
-                          <p className="text-sm font-semibold text-cream">
-                            {departments.length > 0 ? 'Rejoindre un autre département' : 'Rejoindre un département'}
-                          </p>
-                          <p className="mt-1 text-xs leading-relaxed text-muted">
-                            Média &amp; Communication et Évangélisation sont ouverts aux demandes. Les autres
-                            départements s’ouvriront au fur et à mesure de leur configuration.
-                          </p>
-                        </div>
+                      <div className="space-y-3">
+                        {departments.length > 0 && (
+                          <div className="glass-card p-5 sm:p-6">
+                            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                              <div className="max-w-xl">
+                                <p className="text-sm font-semibold text-cream">
+                                  {departments.length === 1
+                                    ? 'Vous êtes membre d’un département'
+                                    : `Vous êtes membre de ${departments.length} départements`}
+                                </p>
+                                <p className="mt-1 text-xs leading-relaxed text-accent-400">
+                                  {departments.map((d) => d.department_name).join(' · ')}
+                                </p>
+                                <p className="mt-2 text-[11px] leading-relaxed text-muted/80">
+                                  Les appartenances se cumulent : vous pouvez servir dans plusieurs
+                                  départements, chacun avec ses créneaux et ses responsables.
+                                </p>
+                              </div>
+                              {openJoinable.some((d) => !pendingDeptIds.includes(d.id)) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowJoinCard((v) => !v)}
+                                  className="btn-ghost shrink-0 px-4 py-2.5 text-sm"
+                                >
+                                  <Plus className={`h-4 w-4 transition-transform ${showJoinCard ? 'rotate-45' : ''}`} />
+                                  {showJoinCard ? 'Fermer' : 'Rejoindre un autre département'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {(departments.length === 0 || showJoinCard) && (
+                          <div className="glass-card p-5 sm:p-6">
+                            <div className="mb-4">
+                              <p className="text-sm font-semibold text-cream">
+                                {departments.length > 0 ? 'Rejoindre un autre département' : 'Rejoindre un département'}
+                              </p>
+                              <p className="mt-1 text-xs leading-relaxed text-muted">
+                                Média &amp; Communication, Évangélisation et Protocole sont ouverts aux demandes. Les autres
+                                départements s’ouvriront au fur et à mesure de leur configuration.
+                              </p>
+                            </div>
 
                         {pendingDeptIds.length > 0 && (
                           <div className="mb-4 flex flex-wrap gap-2">
@@ -1864,9 +2311,16 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
 
                         {openJoinable.length === 0 ? (
                           <p className="py-4 text-center text-sm text-muted">
-                            Aucun département disponible pour le moment.
+                            {departments.length > 0
+                              ? 'Vous êtes déjà membre de tous les départements ouverts aux demandes.'
+                              : 'Aucun département disponible pour le moment.'}
                           </p>
                         ) : !showJoinForm ? (
+                          openJoinable.every((d) => pendingDeptIds.includes(d.id)) ? (
+                            <p className="py-4 text-center text-sm text-muted">
+                              Votre demande est en attente de validation par le chef du département.
+                            </p>
+                          ) : (
                           <button
                             onClick={() => setShowJoinForm(true)}
                             className="btn-gold px-4 py-2.5 text-sm"
@@ -1874,6 +2328,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                             <Plus className="h-4 w-4" />
                             Je veux devenir membre
                           </button>
+                          )
                         ) : (
                           <form
                             onSubmit={(e) => {
@@ -1954,6 +2409,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                             </ul>
                           </details>
                         )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1966,12 +2423,132 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                       className="text-xs text-muted hover:text-accent-400 transition-colors flex items-center gap-1.5"
                     >
                       <Shield className="h-3.5 w-3.5" />
-                      Demander un rôle pastoral (ancien, diacre, pasteur...)
+                      Demander un rôle (membre, serviteur, chef de département)
                     </button>
                   </div>
                 )}
               </section>
             </EvtReveal>
+
+            {/* ═══════════════════════════════════════════════════════
+               5bis. MES CRÉNEAUX — réponse des serviteurs
+               ═══════════════════════════════════════════════════════ */}
+            {!isVisitor && canServe && myCreneaux.length > 0 && (
+              <EvtReveal delay={5}>
+                <section className="mb-10">
+                  <div className="flex items-center gap-3 mb-5">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/10">
+                      <Clock className="h-5 w-5 text-sky-400" />
+                    </div>
+                    <div>
+                      <h2 className="text-headline-md dash-title !font-extrabold text-cream">Mes créneaux</h2>
+                      <p className="mt-1 text-xs text-muted">
+                        Confirmez votre disponibilité auprès du responsable.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {myCreneaux.map((c) => {
+                      const st = myCreneauStatus[c.id];
+                      const busy = creneauBusy === c.id;
+                      return (
+                        <div key={c.id} className="glass-card p-4">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <h3 className="truncate text-sm font-semibold text-cream">{c.title}</h3>
+                              <p className="mt-1 text-[11px] text-muted">
+                                <span className="rounded-full bg-white/10 px-2 py-0.5">
+                                  {CRENEAU_TYPE_LABELS[c.type] || c.type}
+                                </span>
+                              </p>
+                            </div>
+                            {st && (
+                              <span
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                  st === 'accepte'
+                                    ? 'bg-emerald-500/15 text-emerald-300'
+                                    : st === 'termine'
+                                      ? 'bg-sky-500/15 text-sky-300'
+                                      : 'bg-red-500/15 text-red-300'
+                                }`}
+                              >
+                                {st === 'accepte' ? 'Accepté' : st === 'termine' ? 'Exécuté' : 'Décliné'}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="mt-3 space-y-1 text-xs text-muted">
+                            <p className="flex items-center gap-1.5">
+                              <Calendar className="h-3.5 w-3.5" />
+                              {formatDate(c.date)}
+                              <span className="flex items-center gap-1 ml-2">
+                                <Clock className="h-3.5 w-3.5" />
+                                {(c.start_time || '').slice(0, 5)}
+                                {c.end_time ? ` – ${c.end_time.slice(0, 5)}` : ''}
+                              </span>
+                            </p>
+                            {c.location && (
+                              <p className="flex items-center gap-1.5">
+                                <MapPin className="h-3.5 w-3.5" />
+                                {c.location}
+                              </p>
+                            )}
+                          </div>
+
+                          {c.description && (
+                            <p className="mt-3 rounded-lg bg-white/5 p-2.5 text-xs leading-relaxed text-cream/70">
+                              {c.description}
+                            </p>
+                          )}
+
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {(!st || st === 'refuse') && (
+                              <>
+                                <button
+                                  onClick={() => handleCreneauResponse(c.id, 'accepte')}
+                                  disabled={busy}
+                                  className="btn-gold px-3 py-2 text-xs disabled:opacity-50"
+                                >
+                                  <CheckCircle className="h-3.5 w-3.5" /> J'accepte
+                                </button>
+                                {!st && (
+                                  <button
+                                    onClick={() => handleCreneauResponse(c.id, 'refuse')}
+                                    disabled={busy}
+                                    className="btn-ghost px-3 py-2 text-xs disabled:opacity-50"
+                                  >
+                                    <X className="h-3.5 w-3.5" /> Je ne peux pas
+                                  </button>
+                                )}
+                              </>
+                            )}
+                            {st === 'accepte' && (
+                              <>
+                                <button
+                                  onClick={() => handleCreneauResponse(c.id, 'termine')}
+                                  disabled={busy}
+                                  className="btn-gold px-3 py-2 text-xs disabled:opacity-50"
+                                >
+                                  <CheckCircle className="h-3.5 w-3.5" /> Marquer exécuté
+                                </button>
+                                <button
+                                  onClick={() => handleCreneauResponse(c.id, 'refuse')}
+                                  disabled={busy}
+                                  className="btn-ghost px-3 py-2 text-xs disabled:opacity-50"
+                                >
+                                  Me désister
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              </EvtReveal>
+            )}
 
             {/* ═══════════════════════════════════════════════════════
                6. MES DEMANDES & RÉPONSES
@@ -2016,18 +2593,31 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                               </div>
                             </div>
                           )}
+                          {(req.type === 'prayer' || req.type === 'testimony') && (
+                            <button
+                              onClick={() => handleDeleteMyItem(req)}
+                              disabled={deletingItemId === req.type + req.id}
+                              title={req.type === 'prayer' ? 'Supprimer cette requête' : 'Supprimer ce témoignage'}
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line text-muted transition hover:border-red-500/40 hover:text-red-400 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                           <span className={`shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full ${
-                            req.status === 'en_attente' ? 'bg-amber-500/15 text-amber-400' :
+                            req.status === 'en_attente' || req.status === 'pending' ? 'bg-amber-500/15 text-amber-400' :
                             req.status === 'accepte' || req.status === 'repondu' || req.status === 'answered' ? 'bg-emerald-500/15 text-emerald-400' :
-                            req.status === 'refuse' ? 'bg-red-500/15 text-red-400' :
+                            req.status === 'refuse' || req.status === 'rejected' ? 'bg-red-500/15 text-red-400' :
+                            req.status === 'approved' || req.status === 'published' ? 'bg-emerald-500/15 text-emerald-400' :
                             'bg-sky-500/15 text-sky-400'
                           }`}>
-                            {req.status === 'en_attente' ? 'En attente' :
+                            {req.status === 'en_attente' || req.status === 'pending' ? 'En attente' :
                              req.status === 'accepte' ? 'Acceptée' :
-                             req.status === 'refuse' ? 'Refusée' :
+                             req.status === 'refuse' || req.status === 'rejected' ? 'Refusée' :
                              req.status === 'repondu' || req.status === 'answered' ? 'Répondue' :
                              req.status === 'received' ? 'Reçue' :
                              req.status === 'praying' || req.status === 'en_priere' ? 'En prière' :
+                             req.status === 'approved' ? 'Publié' :
+                             req.status === 'published' ? 'Publié' :
                              req.status}
                           </span>
                         </div>
@@ -2035,6 +2625,62 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                     ))}
                   </div>
                 )}
+              </section>
+            </EvtReveal>
+
+            {/* ═══════════════════════════════════════════════════════
+               6b. MON COMPTE
+               ═══════════════════════════════════════════════════════ */}
+            <EvtReveal delay={5}>
+              <section className="mb-10">
+                <div className="flex items-center gap-3 mb-5">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-500/10">
+                    <KeyRound className="h-5 w-5 text-slate-300" />
+                  </div>
+                  <h2 className="text-headline-md dash-title !font-extrabold text-cream">Mon Compte</h2>
+                </div>
+
+                <div className="glass-card p-5 sm:p-6">
+                  <p className="text-sm font-medium text-cream mb-1">Changer mon mot de passe</p>
+                  <p className="text-xs text-muted mb-4">
+                    {user?.app_metadata?.provider === 'google'
+                      ? 'Votre compte a été créé avec Google. Définir un mot de passe ici permettra aussi la connexion directe avec votre adresse e-mail.'
+                      : 'Choisissez un mot de passe difficile à deviner, différent de vos autres comptes.'}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-muted mb-1.5">Nouveau mot de passe</label>
+                      <input
+                        type="password"
+                        value={pwForm.next}
+                        onChange={(e) => setPwForm((f) => ({ ...f, next: e.target.value }))}
+                        autoComplete="new-password"
+                        className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition"
+                        placeholder="••••••••"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-muted mb-1.5">Confirmer le mot de passe</label>
+                      <input
+                        type="password"
+                        value={pwForm.confirm}
+                        onChange={(e) => setPwForm((f) => ({ ...f, confirm: e.target.value }))}
+                        autoComplete="new-password"
+                        className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition"
+                        placeholder="••••••••"
+                      />
+                    </div>
+                  </div>
+                  <div className="mt-4 flex justify-end">
+                    <button
+                      onClick={handlePasswordChange}
+                      disabled={pwBusy || !pwForm.next || !pwForm.confirm}
+                      className="btn-gold px-5 py-2.5 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {pwBusy ? 'Enregistrement…' : 'Mettre à jour le mot de passe'}
+                    </button>
+                  </div>
+                </div>
               </section>
             </EvtReveal>
 
@@ -2075,51 +2721,16 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                     </button>
                     <div className={`overflow-hidden transition-all duration-300 ${openAccordion === 1 ? 'max-h-[2000px] opacity-100' : 'max-h-0 opacity-0'}`}>
                       <div className="p-5 pt-0 space-y-4">
-                        <p className="text-xs text-muted">Demandez une visite pastorale à domicile. Un pasteur ou ancien vous contactera pour planifier.</p>
-                        <div>
-                          <label className="text-sm font-medium text-cream mb-1.5 block">Nom et prénom *</label>
-                          <input type="text" value={visitForm.name} onChange={(e) => setVisitForm({ ...visitForm, name: e.target.value })} className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition" placeholder="Votre nom complet" />
-                        </div>
-                        <div>
-                          <label className="text-sm font-medium text-cream mb-1.5 block">Numéro de téléphone / WhatsApp</label>
-                          <input type="tel" value={visitForm.phone} onChange={(e) => setVisitForm({ ...visitForm, phone: e.target.value })} className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition" placeholder="+243 XX XX XX XX" />
-                        </div>
-                        <div>
-                          <label className="text-sm font-medium text-cream mb-1.5 block">Adresse complète / Lieu de la visite *</label>
-                          <input type="text" value={visitForm.address} onChange={(e) => setVisitForm({ ...visitForm, address: e.target.value })} className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition" placeholder="Quartier, ville, repère" />
-                        </div>
-                        <div>
-                          <label className="text-sm font-medium text-cream mb-1.5 block">Motif de la visite *</label>
-                          <select value={visitForm.motif} onChange={(e) => setVisitForm({ ...visitForm, motif: e.target.value })} className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition appearance-none cursor-pointer">
-                            <option value="" className="bg-bg text-muted">— Choisir un motif —</option>
-                            <option value="Conseil spirituel" className="bg-bg text-cream">Conseil spirituel</option>
-                            <option value="Soutien moral" className="bg-bg text-cream">Soutien moral</option>
-                            <option value="Baptême" className="bg-bg text-cream">Baptême</option>
-                            <option value="Malade" className="bg-bg text-cream">Malade</option>
-                            <option value="Autre" className="bg-bg text-cream">Autre</option>
-                          </select>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="flex items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4">
+                          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
                           <div>
-                            <label className="text-sm font-medium text-cream mb-1.5 block">Créneau horaire</label>
-                            <select value={visitForm.timeOfDay} onChange={(e) => setVisitForm({ ...visitForm, timeOfDay: e.target.value })} className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition appearance-none cursor-pointer">
-                              <option value="Matin" className="bg-bg text-cream">Matin</option>
-                              <option value="Après-midi" className="bg-bg text-cream">Après-midi</option>
-                            </select>
-                          </div>
-                          <div>
-                            <label className="text-sm font-medium text-cream mb-1.5 block">Jour préféré</label>
-                            <select value={visitForm.dayRange} onChange={(e) => setVisitForm({ ...visitForm, dayRange: e.target.value })} className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition appearance-none cursor-pointer">
-                              <option value="Lundi-Vendredi" className="bg-bg text-cream">Lundi à Vendredi</option>
-                              <option value="Samedi" className="bg-bg text-cream">Samedi</option>
-                              <option value="Dimanche" className="bg-bg text-cream">Dimanche</option>
-                            </select>
+                            <p className="text-sm font-medium text-cream">Demande de visite momentanément indisponible</p>
+                            <p className="mt-1 text-xs leading-relaxed text-muted">
+                              Le formulaire est en maintenance. Pour demander une visite pastorale en attendant,
+                              contactez directement l'église par téléphone ou WhatsApp.
+                            </p>
                           </div>
                         </div>
-                        <button onClick={handleVisitSubmit} disabled={visitSubmitting} className="btn-gold w-full sm:w-auto px-6 py-3 text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50">
-                          {visitSubmitting ? 'Envoi en cours…' : 'Soumettre la demande'}
-                          {!visitSubmitting && <Send className="h-4 w-4" />}
-                        </button>
                       </div>
                     </div>
                   </div>
@@ -2313,7 +2924,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                     <CheckCircle className="mx-auto mb-3 h-10 w-10 text-emerald-400" />
                     <p className="text-sm font-medium text-cream">Merci pour votre témoignage !</p>
                     <p className="text-xs text-muted mt-1">Il sera examiné par le pasteur puis publié sur le site.</p>
-                    <button onClick={() => { setTestimonySubmitted(false); fetchUserTestimonies(); }} className="btn-ghost text-sm px-4 py-2 mt-4">
+                    <button onClick={() => { setTestimonySubmitted(false); void fetchPublishedTestimonies(); }} className="btn-ghost text-sm px-4 py-2 mt-4">
                       Partager un autre témoignage
                     </button>
                   </div>
@@ -2366,48 +2977,80 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                       </button>
                     </div>
                   </div>
-                ) : userTestimonies.length === 0 ? (
+                ) : publishedTestimonies.length === 0 ? (
                   <div className="glass-card flex flex-col items-center justify-center py-10 text-center">
                     <Quote className="mb-3 h-10 w-10 text-accent-400/30" />
-                    <p className="text-muted text-sm mb-1">Aucun témoignage partagé</p>
+                    <p className="text-muted text-sm mb-1">Aucun témoignage publié pour le moment</p>
                     <p className="text-xs text-muted/60">Partagez ce que Dieu a fait dans votre vie pour encourager l'église.</p>
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    {userTestimonies.map((t: any) => (
-                      <div key={t.id} className="glass-card p-5">
-                        <div className="flex items-start justify-between gap-3 mb-2">
-                          <span className={`text-[10px] font-medium px-2.5 py-1 rounded-full bg-accent-400/10 text-accent-400 border border-accent-400/20`}>
-                            {t.category === 'general' ? 'Général' : t.category === 'guerison' ? 'Guérison' : t.category === 'finance' ? 'Finance' : t.category === 'miracle' ? 'Miracle' : t.category === 'salut' ? 'Salut' : t.category === 'famille' ? 'Famille' : t.category === 'delivrance' ? 'Délivrance' : 'Autre'}
-                          </span>
-                          <div className="flex items-center gap-1.5 text-[10px] text-emerald-400">
-                            <CheckCircle className="h-3 w-3" />
-                            <span>Publié</span>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {publishedTestimonies.map((t: any) => {
+                      const authorName = t.is_anonymous
+                        ? 'Anonyme'
+                        : (t.author?.full_name || 'Un membre de l’église');
+                      const isMine = t.user_id === user?.id;
+                      return (
+                        <div key={t.id} className="glass-card flex flex-col p-5">
+                          <div className="mb-3 flex items-start justify-between gap-3">
+                            <span className="rounded-full border border-accent-400/20 bg-accent-400/10 px-2.5 py-1 text-[10px] font-medium text-accent-400">
+                              {testimonyCategoryLabel(t.category)}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <div className="relative" data-share-menu>
+                                <button
+                                  type="button"
+                                  onClick={() => setShareKey(shareKey === `testimony:${t.id}` ? null : `testimony:${t.id}`)}
+                                  aria-label="Partager ce témoignage"
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-white/5 hover:text-cream"
+                                >
+                                  <Share2 className="h-3.5 w-3.5" />
+                                </button>
+                                {shareKey === `testimony:${t.id}` && (
+                                  <div className="absolute right-0 top-full z-20 mt-1 w-40 overflow-hidden rounded-xl border border-line bg-ink-950 shadow-2xl shadow-black/50">
+                                    <button type="button" onClick={() => shareTestimony(t, 'whatsapp')} className="block w-full px-3 py-2 text-left text-xs text-cream hover:bg-white/5">WhatsApp</button>
+                                    <button type="button" onClick={() => shareTestimony(t, 'copy')} className="block w-full px-3 py-2 text-left text-xs text-cream hover:bg-white/5">Copier le texte</button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <p className="flex-1 text-sm leading-relaxed text-cream/90 whitespace-pre-wrap line-clamp-5">{t.content}</p>
+
+                          {t.admin_comment && (
+                            <div className="mt-3 rounded-lg border border-accent-400/15 bg-accent-400/[0.04] px-3 py-2">
+                              <p className="text-[10px] font-semibold uppercase tracking-wider text-accent-400/80">Mot du pasteur</p>
+                              <p className="mt-1 text-xs text-cream/80">{t.admin_comment}</p>
+                            </div>
+                          )}
+
+                          <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/5 pt-3">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/15">
+                                {!t.is_anonymous && t.author?.avatar_url ? (
+                                  <img src={t.author.avatar_url} alt="" className="h-7 w-7 rounded-full object-cover" />
+                                ) : (
+                                  <Shield className="h-3.5 w-3.5 text-emerald-400" />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="truncate text-[11px] font-medium text-cream">
+                                  {authorName}{isMine && <span className="ml-1 text-muted">(vous)</span>}
+                                </p>
+                                <p className="text-[10px] text-muted/60">
+                                  {new Date(t.published_at || t.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[10px] text-emerald-400">
+                              <CheckCircle className="h-3 w-3" />
+                              <span>Publié</span>
+                            </div>
                           </div>
                         </div>
-                        <p className="text-sm text-cream/90 leading-relaxed whitespace-pre-wrap">{t.content}</p>
-                        {t.reviewer_profiles && (
-                          <div className="mt-3 pt-3 border-t border-white/5 flex items-center gap-2">
-                            <div className="h-6 w-6 rounded-full bg-emerald-500/15 flex items-center justify-center">
-                              <Shield className="h-3 w-3 text-emerald-400" />
-                            </div>
-                            <div>
-                              <p className="text-[11px] text-cream/70">
-                                Validé par <span className="font-medium text-cream">{t.reviewer_profiles.full_name || 'Un pasteur'}</span>
-                              </p>
-                              <p className="text-[10px] text-muted/60">
-                                {t.published_at ? new Date(t.published_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''}
-                              </p>
-                            </div>
-                          </div>
-                        )}
-                        {!t.is_anonymous && (
-                          <p className="mt-2 text-[10px] text-muted/50">
-                            Partagé le {new Date(t.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
-                          </p>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </section>
@@ -2500,7 +3143,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setShowRoleRequest(false)}>
           <div className="glass rounded-2xl p-6 max-w-md w-full space-y-4" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-display font-semibold text-cream">Demander un rôle pastoral</h3>
+              <h3 className="text-lg font-display font-semibold text-cream">Demander un rôle</h3>
               <button onClick={() => setShowRoleRequest(false)} className="text-muted hover:text-cream"><X className="h-5 w-5" /></button>
             </div>
             <p className="text-xs text-muted">Soumettez votre demande. L'administrateur examinera votre profil et vous répondra.</p>
@@ -2508,16 +3151,14 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
               <label className="text-sm font-medium text-cream mb-1.5 block">Rôle souhaité *</label>
               <select value={roleRequestForm.requested_role} onChange={e => setRoleRequestForm({...roleRequestForm, requested_role: e.target.value})} className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition appearance-none cursor-pointer">
                 <option value="" className="bg-bg text-muted">— Choisir —</option>
-                <option value="ancien" className="bg-bg text-cream">Ancien</option>
-                <option value="diacre" className="bg-bg text-cream">Diacre</option>
-                <option value="collaborateur" className="bg-bg text-cream">Collaborateur</option>
-                <option value="assistant_pastor" className="bg-bg text-cream">Assistant pasteur</option>
-                <option value="pastor_assoc" className="bg-bg text-cream">Pasteur associé</option>
+                <option value="member" className="bg-bg text-cream">Devenir membre</option>
+                <option value="servant" className="bg-bg text-cream">Serviteur</option>
+                <option value="chief" className="bg-bg text-cream">Chef de département</option>
               </select>
             </div>
             <div>
               <label className="text-sm font-medium text-cream mb-1.5 block">Pourquoi souhaitez-vous ce rôle ?</label>
-              <textarea value={roleRequestForm.reason} onChange={e => setRoleRequestForm({...roleRequestForm, reason: e.target.value})} className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition min-h-[100px] resize-y" placeholder="Décrivez votre appel et votre engagement..." />
+              <textarea value={roleRequestForm.motivation} onChange={e => setRoleRequestForm({...roleRequestForm, motivation: e.target.value})} className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition min-h-[100px] resize-y" placeholder="Décrivez votre appel et votre engagement..." />
             </div>
             <div className="flex gap-3 justify-end">
               <button onClick={() => setShowRoleRequest(false)} className="btn-ghost text-sm px-4 py-2">Annuler</button>

@@ -1,9 +1,9 @@
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { CHURCH } from '../../lib/church';
-import { SERVICE_TIMES } from '../../lib/services';
+import { useServiceTimes } from '../../lib/hooks/useServiceTimes';
 import { useToast } from '../../contexts/ToastContext';
-import { Heart, Phone, Mail } from '../../lib/icons';
+import { Phone, Mail } from '../../lib/icons';
 
 /* ═══════════════════════════════════════════════════════════════════
    TOPBAR — Bande passante après le Hero
@@ -102,12 +102,9 @@ if (Date.now() < new Date('2026-12-01T00:00:00+02:00').getTime()) {
   );
 }
 
-export function TopBar({ onNavigate, onLiveClick, phone, email, marqueeOverride, textColor, bgColor }: TopBarProps) {
-  const [announcements, setAnnouncements] = useState<string[]>([
-    ...UPCOMING_ANNOUNCEMENTS,
-    `Bienvenue à l'Église Évangélique La Conquête — ${CHURCH.address.city}, ${CHURCH.address.country}`,
-    ...SERVICE_TIMES.map((s) => `${s.service} — ${s.day}, ${s.time.replace(' – ', ' à ')}`),
-  ]);
+export function TopBar({ onLiveClick, phone, email, marqueeOverride, textColor, bgColor }: TopBarProps) {
+  const serviceTimes = useServiceTimes();
+  const [communiques, setCommuniques] = useState<string[]>([]);
   const [liveTargetDate, setLiveTargetDate] = useState<string | null>(null);
   const [liveEndDate, setLiveEndDate] = useState<string | null>(null);
   const [liveLabel, setLiveLabel] = useState('Prochain direct');
@@ -120,17 +117,19 @@ export function TopBar({ onNavigate, onLiveClick, phone, email, marqueeOverride,
 
     async function load() {
       try {
-        // Fetch published communiqués for the marquee
+        // Communiqués publics retenus pour la bande passante
         const { data: commData } = await supabase
-          .from('contents')
-          .select('title')
-          .eq('type', 'communique')
+          .from('communications')
+          .select('title,marquee_text')
           .eq('status', 'published')
-          .order('created_at', { ascending: false })
+          .eq('is_active', true)
+          .eq('show_in_marquee', true)
+          .in('audience', ['public', 'both'])
+          .order('published_at', { ascending: false })
           .limit(10);
 
         if (!cancelled && commData && commData.length > 0) {
-          setAnnouncements([...UPCOMING_ANNOUNCEMENTS, ...commData.map((c: any) => c.title)]);
+          setCommuniques(commData.map((c: any) => (c.marquee_text || c.title)));
         }
 
         // Fetch the live window from site_settings
@@ -164,15 +163,24 @@ export function TopBar({ onNavigate, onLiveClick, phone, email, marqueeOverride,
   }, []);
 
   /* ── Build marquee items (duplicate for seamless loop) ── */
-  // If admin set a custom marquee text, use it; otherwise use communiqués
+  // If admin set a custom marquee text, use it; otherwise communiqués + horaires
+  const scheduleItems = serviceTimes.map(
+    (s) => `${s.service} — ${s.day}, ${s.time.replace(' – ', ' à ')}`,
+  );
+  const defaultAnnouncements = [
+    ...UPCOMING_ANNOUNCEMENTS,
+    `Bienvenue à l'Église Évangélique La Conquête — ${CHURCH.address.city}, ${CHURCH.address.country}`,
+    ...scheduleItems,
+  ];
+  const announcements = communiques.length > 0
+    ? [...UPCOMING_ANNOUNCEMENTS, ...communiques, ...scheduleItems]
+    : defaultAnnouncements;
   const customItems = marqueeOverride
     ? marqueeOverride.split('|').map(s => s.trim()).filter(Boolean)
     : [];
   const marqueeItems = customItems.length > 0
     ? [...customItems, ...customItems]
-    : announcements.length > 0
-      ? [...announcements, ...announcements]
-      : [`Bienvenue à l'Église Évangélique La Conquête — ${CHURCH.address.city}, ${CHURCH.address.country}`];
+    : [...announcements, ...announcements];
 
   return (
     <div
@@ -250,7 +258,7 @@ export function TopBar({ onNavigate, onLiveClick, phone, email, marqueeOverride,
           </div>
         </div>
 
-        {/* ---- Right: Phone + Email + Don ---- */}
+        {/* ---- Right: Phone + Email ---- */}
         <div className="flex items-center gap-2 md:gap-3 shrink-0">
           <a
             href={phone ? `tel:${phone.replace(/\s/g, '')}` : CHURCH.phone.href}
@@ -267,14 +275,6 @@ export function TopBar({ onNavigate, onLiveClick, phone, email, marqueeOverride,
             <Mail size={11} aria-hidden="true" />
             <span className="whitespace-nowrap">{email || CHURCH.email}</span>
           </a>
-
-          <button
-            onClick={() => onNavigate?.('dons')}
-            className="flex items-center gap-1.5 bg-cream px-3 py-1 text-[11px] font-bold text-ink-950 transition-colors hover:bg-white/85"
-          >
-            <Heart size={11} aria-hidden="true" />
-            <span>Don</span>
-          </button>
         </div>
       </div>
 
