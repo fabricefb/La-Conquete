@@ -8,6 +8,8 @@ import { MobileNav } from '../components/MobileNav';
 import { UniversalHero } from '../components/UniversalHero';
 import { YOUTUBE_CHANNEL } from '../lib/teachings';
 import { useLiveTeachings } from '../lib/liveTeachings';
+import { useFacebookFeed } from '../lib/facebookFeed';
+import { useTikTokFeed } from '../lib/tiktokFeed';
 import { CHURCH } from '../lib/church';
 import { featuredSocialLinks } from '../lib/socials';
 import { imageSrcSet } from '../lib/images';
@@ -24,6 +26,8 @@ import {
   Headphones,
   Loader2,
   Mic,
+  Music,
+  Pause,
   Play,
   Search,
   X,
@@ -34,14 +38,15 @@ import type { Page } from '../lib/navigation';
 /* ═══════════════════════════════════════════════════════════════════
    PRÉDICATIONS — flux unique
    Archives de l'église (Supabase) + publications réelles de la chaîne
-   YouTube. Toute lecture se fait sur la plateforme d'origine.
+   YouTube. Vidéos : lecture sur la plateforme d'origine. Audio déposé au
+   back-office : lecture interne, sans quitter la page.
    ═══════════════════════════════════════════════════════════════════ */
 
 interface PredicationsPageProps {
   onNavigate: (page: Page) => void;
 }
 
-type FeedSource = 'eglise' | 'youtube';
+type FeedSource = 'eglise' | 'youtube' | 'facebook' | 'tiktok';
 type SourceFilter = 'all' | FeedSource;
 
 interface FeedItem {
@@ -63,7 +68,24 @@ interface FeedItem {
 const SOURCE_LABEL: Record<FeedSource, string> = {
   eglise: 'Église',
   youtube: 'YouTube',
+  facebook: 'Facebook',
+  tiktok: 'TikTok',
 };
+
+function sourceIcon(source: FeedSource, className: string) {
+  if (source === 'youtube') return <Youtube className={className} />;
+  if (source === 'facebook') return <Facebook className={className} />;
+  if (source === 'tiktok') return <Music className={className} />;
+  return <Church className={className} />;
+}
+
+function sourceByline(item: FeedItem): string {
+  if (item.preacher) return item.preacher;
+  if (item.source === 'youtube') return 'Chaîne officielle';
+  if (item.source === 'facebook') return 'Page officielle';
+  if (item.source === 'tiktok') return 'Compte officiel';
+  return 'Église';
+}
 
 const PAGE_SIZE = 12;
 
@@ -440,7 +462,7 @@ function RevealSection({
 function SourceBadge({ source }: { source: FeedSource }) {
   return (
     <span className="inline-flex items-center gap-1.5 bg-ink-950/80 px-2.5 py-1.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-white backdrop-blur-sm">
-      {source === 'youtube' ? <Youtube className="h-3 w-3" /> : <Church className="h-3 w-3" />}
+      {sourceIcon(source, 'h-3 w-3')}
       {SOURCE_LABEL[source]}
     </span>
   );
@@ -520,14 +542,12 @@ function FeedCard({ item }: { item: FeedItem }) {
         <div className="mt-auto pt-6">
           <div className="flex items-center justify-between gap-4 border-t border-line pt-4 text-[11px]">
             <span className="flex min-w-0 items-center gap-2 text-muted">
-              {item.source === 'youtube' ? (
-                <Youtube className="h-3.5 w-3.5 shrink-0 text-evangile-500" />
+              {item.source === 'youtube' || item.source === 'facebook' ? (
+                sourceIcon(item.source, 'h-3.5 w-3.5 shrink-0 text-evangile-500')
               ) : (
                 <Mic className="h-3.5 w-3.5 shrink-0 text-evangile-500" />
               )}
-              <span className="truncate">
-                {item.preacher || (item.source === 'youtube' ? 'Chaîne officielle' : 'Église')}
-              </span>
+              <span className="truncate">{sourceByline(item)}</span>
             </span>
             <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold uppercase tracking-[0.14em] text-evangile-500">
               {mediaLabel}
@@ -540,9 +560,104 @@ function FeedCard({ item }: { item: FeedItem }) {
   );
 }
 
+/* ═══════════════════════════════════════════════════════════════════
+   Lecteur audio interne — une piste déposée au back-office se lit ici,
+   sans quitter la page. N'apparaît que si la prédication a un audio_url.
+   ═══════════════════════════════════════════════════════════════════ */
+function formatAudioTime(seconds: number): string {
+  if (!isFinite(seconds) || seconds < 0) return '0:00';
+  const minutes = Math.floor(seconds / 60);
+  const rest = Math.floor(seconds % 60);
+  return `${minutes}:${rest.toString().padStart(2, '0')}`;
+}
+
+function AudioTrackRow({ item }: { item: FeedItem }) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  const togglePlayback = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) void audio.play().catch(() => setPlaying(false));
+    else audio.pause();
+  };
+
+  const seek = (value: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.currentTime = value;
+    setCurrentTime(value);
+  };
+
+  return (
+    <div className="border-b border-line py-4">
+      <div className="flex items-center gap-4">
+        <button
+          type="button"
+          onClick={togglePlayback}
+          aria-label={playing ? `Mettre en pause : ${item.title}` : `Écouter : ${item.title}`}
+          className="flex h-10 w-10 shrink-0 items-center justify-center border border-line text-evangile-500 transition-colors hover:border-evangile-600/60 hover:text-evangile-400"
+        >
+          {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-cream">{item.title}</p>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.12em] text-muted">
+            {item.preacher && <span>{item.preacher}</span>}
+            {item.date && <span>{formatDate(item.date)}</span>}
+            {!item.preacher && !item.date && <span>Prédication</span>}
+          </p>
+        </div>
+        {duration > 0 && (
+          <span className="hidden shrink-0 text-[11px] tabular-nums text-muted sm:block">
+            {formatAudioTime(duration)}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-3 flex items-center gap-3 pl-14">
+        <span className="w-9 shrink-0 text-[11px] tabular-nums text-muted">
+          {formatAudioTime(currentTime)}
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={duration || 0}
+          step={0.1}
+          value={Math.min(currentTime, duration || 0)}
+          onChange={(event) => seek(Number(event.target.value))}
+          aria-label={`Position de lecture : ${item.title}`}
+          className="h-1 flex-1 cursor-pointer appearance-none rounded-full bg-white/10 accent-evangile-500"
+        />
+        <span className="w-9 shrink-0 text-right text-[11px] tabular-nums text-muted">
+          {formatAudioTime(duration)}
+        </span>
+      </div>
+
+      <audio
+        ref={audioRef}
+        src={item.audioUrl}
+        preload="metadata"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+        onLoadedMetadata={(event) => {
+          const value = event.currentTarget.duration;
+          setDuration(Number.isFinite(value) ? value : 0);
+        }}
+      />
+    </div>
+  );
+}
+
 export function PredicationsPage({ onNavigate }: PredicationsPageProps) {
   const { colorMode, toggleColorMode } = useDynamicTheme();
   const { videos: youtubeFeed } = useLiveTeachings();
+  const { videos: facebookFeed } = useFacebookFeed();
+  const { videos: tiktokFeed } = useTikTokFeed();
   const [sermons, setSermons] = useState<FeedItem[]>([]);
   const [loadingArchive, setLoadingArchive] = useState(isSupabaseConfigured);
   const [searchQuery, setSearchQuery] = useState('');
@@ -635,11 +750,53 @@ export function PredicationsPage({ onNavigate }: PredicationsPageProps) {
     [youtubeFeed],
   );
 
+  const facebookItems = useMemo<FeedItem[]>(
+    () =>
+      facebookFeed
+        .filter((video) => video.kind !== 'live')
+        .map((video) => ({
+          id: `facebook-${video.id}`,
+          title: video.title,
+          preacher: '',
+          date: video.publishedAt,
+          series: '',
+          kind: classifyTeaching(video.title),
+          duration: '',
+          thumbnail: video.thumbnail,
+          videoUrl: video.videoUrl,
+          audioUrl: '',
+          description: video.description,
+          isFeatured: false,
+          source: 'facebook',
+        })),
+    [facebookFeed],
+  );
+
+  const tiktokItems = useMemo<FeedItem[]>(
+    () =>
+      tiktokFeed.map((video) => ({
+        id: `tiktok-${video.id}`,
+        title: video.title,
+        preacher: '',
+        date: video.publishedAt,
+        series: '',
+        kind: 'Format court',
+        duration: video.duration,
+        thumbnail: video.thumbnail,
+        videoUrl: video.videoUrl,
+        audioUrl: '',
+        description: video.description,
+        isFeatured: false,
+        source: 'tiktok',
+      })),
+    [tiktokFeed],
+  );
+
   const feedItems = useMemo(() => {
     const seen = new Set<string>();
     const merged: FeedItem[] = [];
 
-    for (const item of [...sermons, ...youtubeItems]) {
+    for (const item of [...sermons, ...youtubeItems, ...facebookItems, ...tiktokItems]) {
       const key = youTubeId(item.videoUrl) || item.id;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -649,7 +806,7 @@ export function PredicationsPage({ onNavigate }: PredicationsPageProps) {
     return merged.sort(
       (a, b) => (parseDate(b.date)?.getTime() ?? 0) - (parseDate(a.date)?.getTime() ?? 0),
     );
-  }, [sermons, youtubeItems]);
+  }, [sermons, youtubeItems, facebookItems, tiktokItems]);
 
   const featured = useMemo(
     () => feedItems.find((item) => item.isFeatured) ?? feedItems[0],
@@ -666,7 +823,16 @@ export function PredicationsPage({ onNavigate }: PredicationsPageProps) {
     return ['Toutes', ...values.sort((a, b) => a.localeCompare(b, 'fr'))];
   }, [sermons]);
 
-  const hasBothSources = sermons.length > 0 && youtubeItems.length > 0;
+  const sourceOptions = useMemo<SourceFilter[]>(() => {
+    const options: SourceFilter[] = ['all'];
+    if (sermons.length > 0) options.push('eglise');
+    if (youtubeItems.length > 0) options.push('youtube');
+    if (facebookItems.length > 0) options.push('facebook');
+    if (tiktokItems.length > 0) options.push('tiktok');
+    return options;
+  }, [sermons.length, youtubeItems.length, facebookItems.length, tiktokItems.length]);
+
+  const hasBothSources = sourceOptions.length > 2;
 
   const dateScopeItems = useMemo(() => {
     const query = normalize(searchQuery.trim());
@@ -761,7 +927,7 @@ export function PredicationsPage({ onNavigate }: PredicationsPageProps) {
         pageKey="predications"
         defaultBadge="Prédications"
         defaultTitle="Nos Prédications"
-        defaultSubtitle="Les prédications de l'église et les publications de la chaîne YouTube, réunies dans un même flux."
+        defaultSubtitle="Les prédications de l'église, la chaîne YouTube et les publications Facebook, réunies dans un même flux."
       >
         <div className="mt-8 flex items-center gap-2 animate-fade-up sm:gap-3" style={{ animationDelay: '0.3s' }}>
           <a
@@ -950,7 +1116,7 @@ export function PredicationsPage({ onNavigate }: PredicationsPageProps) {
 
                 {hasBothSources && (
                   <div className="flex w-full border border-line sm:w-auto">
-                    {(['all', 'eglise', 'youtube'] as const).map((filter) => (
+                    {sourceOptions.map((filter) => (
                       <button
                         key={filter}
                         type="button"
@@ -1127,36 +1293,16 @@ export function PredicationsPage({ onNavigate }: PredicationsPageProps) {
                 <p className="section-eyebrow">Audio</p>
               </div>
               <h2 className="section-title mt-4">À écouter</h2>
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">
+                Les prédications déposées en audio se lisent directement sur cette page.
+              </p>
             </div>
             <Headphones className="h-5 w-5 text-evangile-500" />
           </div>
 
           <div className="border-t border-line">
             {audioItems.slice(0, 6).map((item) => (
-              <a
-                key={item.id}
-                href={item.audioUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group flex items-center gap-4 border-b border-line py-4 transition-colors hover:bg-bg-card"
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center border border-line text-evangile-500 transition-colors group-hover:border-evangile-600/60">
-                  <Headphones className="h-4 w-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-cream group-hover:text-evangile-400">
-                    {item.title}
-                  </span>
-                  <span className="mt-1 flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.12em] text-muted">
-                    {item.preacher && <span>{item.preacher}</span>}
-                    {item.date && <span>{formatDate(item.date)}</span>}
-                  </span>
-                </span>
-                {item.duration && (
-                  <span className="hidden shrink-0 text-[11px] text-muted sm:block">{item.duration}</span>
-                )}
-                <ArrowUpRight className="h-4 w-4 shrink-0 text-muted transition-colors group-hover:text-evangile-500" />
-              </a>
+              <AudioTrackRow key={item.id} item={item} />
             ))}
           </div>
         </section>

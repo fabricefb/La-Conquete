@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Plugin } from 'vite';
+import { loadEnv, type Plugin } from 'vite';
 import { fetchYoutubeFeed } from './shared/youtube-feed';
+import { fetchFacebookFeed } from './shared/facebook-feed';
+import { fetchTikTokFeed } from './shared/tiktok-feed';
 
 const PREFIX = '/__local-admin';
 const STATE_LIMIT = 40 * 1024 * 1024;
@@ -218,6 +220,85 @@ export function localBackendPlugin(): Plugin {
           .catch((error: unknown) => {
             sendJson(res, 502, {
               error: error instanceof Error ? error.message : 'Flux YouTube indisponible.',
+              videos: [],
+            });
+          });
+      });
+
+      /* Parité locale avec la Pages Function /api/facebook-feed.
+         Le jeton de Page reste côté serveur : FB_PAGE_TOKEN dans .env.local. */
+      const feedEnv = loadEnv(server.config.mode, server.config.root, '');
+      const fbToken = String(feedEnv.FB_PAGE_TOKEN || process.env.FB_PAGE_TOKEN || '').trim();
+      const fbPageId = String(feedEnv.FB_PAGE_ID || process.env.FB_PAGE_ID || '').trim();
+      const tiktokToken = String(
+        feedEnv.TIKTOK_ACCESS_TOKEN || process.env.TIKTOK_ACCESS_TOKEN || '',
+      ).trim();
+
+      server.middlewares.use('/api/facebook-feed', (req, res) => {
+        if (req.method !== 'GET') {
+          sendJson(res, 405, { error: 'Méthode non autorisée.' });
+          return;
+        }
+        if (!fbToken) {
+          sendJson(res, 503, {
+            configured: false,
+            error:
+              'Flux Facebook non configuré : ajoutez FB_PAGE_TOKEN dans .env.local (jamais dans le code).',
+            videos: [],
+            photos: [],
+            posts: [],
+          });
+          return;
+        }
+        fetchFacebookFeed({ token: fbToken, pageId: fbPageId || undefined })
+          .then((feed) => {
+            sendJson(res, 200, {
+              ...feed,
+              configured: true,
+              syncedAt: new Date().toISOString(),
+              source: 'facebook-live',
+            });
+          })
+          .catch((error: unknown) => {
+            sendJson(res, 502, {
+              configured: true,
+              error: error instanceof Error ? error.message : 'Flux Facebook indisponible.',
+              videos: [],
+              photos: [],
+              posts: [],
+            });
+          });
+      });
+
+      /* Parité locale avec la Pages Function /api/tiktok-feed.
+         Jeton côté serveur : TIKTOK_ACCESS_TOKEN dans .env.local. */
+      server.middlewares.use('/api/tiktok-feed', (req, res) => {
+        if (req.method !== 'GET') {
+          sendJson(res, 405, { error: 'Méthode non autorisée.' });
+          return;
+        }
+        if (!tiktokToken) {
+          sendJson(res, 503, {
+            configured: false,
+            error:
+              'Flux TikTok non configuré : ajoutez TIKTOK_ACCESS_TOKEN dans .env.local (jamais dans le code).',
+            videos: [],
+          });
+          return;
+        }
+        fetchTikTokFeed({ token: tiktokToken })
+          .then((videos) => {
+            sendJson(res, 200, {
+              videos,
+              configured: true,
+              syncedAt: new Date().toISOString(),
+              source: 'tiktok-live',
+            });
+          })
+          .catch((error: unknown) => {
+            sendJson(res, 502, {
+              configured: true,
+              error: error instanceof Error ? error.message : 'Flux TikTok indisponible.',
               videos: [],
             });
           });

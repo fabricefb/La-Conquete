@@ -6,6 +6,7 @@ import type { Page } from '../lib/navigation';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { MobileNav } from '../components/MobileNav';
+import { FacebookLatestSection } from '../components/FacebookLatestSection';
 import { supabase } from '../lib/supabase';
 
 interface AnnoncesPageProps {
@@ -20,37 +21,6 @@ interface Annonce {
   date: string;
   urgent: boolean;
 }
-
-const FALLBACK_ANNONCES: Annonce[] = [
-  {
-    id: '1',
-    title: 'Inscription à l\'école du dimanche',
-    date: '2026-07-12',
-    content: 'Les inscriptions pour la nouvelle session de l\'école du dimanche sont ouvertes. Parents, veuillez inscrire vos enfants au secrétariat avant le 20 juillet.',
-    urgent: false,
-  },
-  {
-    id: '2',
-    title: 'Culte spécial de Thanksgiving',
-    date: '2026-07-11',
-    content: 'Un culte spécial de Thanksgiving aura lieu ce dimanche à 10h. Tous les membres sont invités à venir avec un plat pour le repas de partage après le culte.',
-    urgent: true,
-  },
-  {
-    id: '3',
-    title: 'Collecte pour les familles nécessiteuses',
-    date: '2026-07-08',
-    content: 'La commission d\'aide sociale lance une collecte de vêtements et de vivres pour les familles en difficulté. Dépôts à la sacristie après chaque culte.',
-    urgent: false,
-  },
-  {
-    id: '4',
-    title: 'Réunion de prière exceptionnelle',
-    date: '2026-07-06',
-    content: 'Une réunion de prière exceptionnelle est organisée ce mercredi à 18h pour intercéder pour la nation et les familles de l\'église.',
-    urgent: true,
-  },
-];
 
 export function AnnoncesPage({ onNavigate }: AnnoncesPageProps) {
   const [annonces, setAnnonces] = useState<Annonce[]>([]);
@@ -74,10 +44,10 @@ export function AnnoncesPage({ onNavigate }: AnnoncesPageProps) {
             date: r.published_at,
             urgent: r.is_urgent,
           }));
-          setAnnonces(mapped.length > 0 ? mapped : FALLBACK_ANNONCES);
+          setAnnonces(mapped);
         }
       } catch {
-        if (!cancelled) setAnnonces(FALLBACK_ANNONCES);
+        if (!cancelled) setAnnonces([]);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -145,6 +115,8 @@ export function AnnoncesPage({ onNavigate }: AnnoncesPageProps) {
           </div>
         )}
       </section>
+
+      <FacebookLatestSection limit={3} />
     </div>
       <div className="footer-spacer" />
       <SiteFooter onNavigate={onNavigate} />

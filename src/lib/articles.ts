@@ -53,7 +53,7 @@ export const ARTICLES: Article[] = [
     excerpt:
       "La Conquête porte une vision en deux mouvements, inscrite dans Psaumes 2:8 : gagner des âmes et ouvrir des terres où la vie peut s'enraciner.",
     image: '/church-photo-1.webp',
-    source: 'https://web.facebook.com/profile.php?id=61569888994546',
+    source: 'https://web.facebook.com/laconquete.eec',
     body: [
       "La vision de l'Église Évangélique La Conquête s'énonce en une phrase : « La conquête des âmes, la conquête des terres habitables et cultivables ». Elle s'appuie sur Psaumes 2:8 : « Demande-moi, et je te donnerai les nations pour héritage, les extrémités de la terre pour possession. »",
       "La conquête commence par une demande. Avant d'être un programme, elle est une prière adressée au Père. Une église qui ne demande rien reçoit peu ; une église qui demande selon la promesse reçoit des nations.",
