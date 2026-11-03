@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS site_settings (
   type text NOT NULL DEFAULT 'text'
     CHECK (type IN ('text', 'url', 'json', 'boolean', 'number')),
   category text NOT NULL DEFAULT 'general'
-    CHECK (category IN ('general', 'contact', 'social', 'seo')),
+    CHECK (category IN ('general', 'contact', 'social', 'seo', 'calendar', 'giving')),
   label text NOT NULL,
   description text,
   sort_order integer NOT NULL DEFAULT 0,
