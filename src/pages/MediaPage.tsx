@@ -333,24 +333,35 @@ export function MediaPage({ onNavigate }: MediaPageProps) {
             </article>
           </RevealSection>
           <RevealSection className="reveal-delay-1">
-            <article className="flex h-full flex-col bg-bg-card p-8 md:p-10">
-              <span className="inline-flex h-11 w-11 items-center justify-center border border-line text-evangile-600">
-                <Play className="h-5 w-5" />
-              </span>
-              <p className="section-eyebrow mt-6">Chaîne officielle</p>
-              <h2 className="card-title mt-3">La Conquête sur YouTube</h2>
-              <p className="mt-4 text-sm leading-relaxed text-muted">
-                Abonnez-vous à la chaîne {YOUTUBE_CHANNEL.handle} pour être averti des nouvelles
-                vidéos et des directs.
-              </p>
-              <a
-                href={YOUTUBE_CHANNEL.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-link mt-6"
-              >
-                Ouvrir la chaîne <ArrowUpRight className="h-4 w-4" />
-              </a>
+            <article className="relative flex h-full flex-col overflow-hidden bg-bg-card p-8 md:p-10">
+              <img
+                src={TEACHINGS_ARCHIVE[1].thumbnail}
+                alt=""
+                aria-hidden="true"
+                className="photo-claro-strong absolute inset-0 h-full w-full object-cover"
+                loading="lazy"
+                decoding="async"
+              />
+              <div className="photo-veil-strong absolute inset-0" aria-hidden="true" />
+              <div className="relative flex flex-1 flex-col">
+                <span className="inline-flex h-11 w-11 items-center justify-center border border-white/30 text-white">
+                  <Play className="h-5 w-5" />
+                </span>
+                <p className="section-eyebrow mt-6">Chaîne officielle</p>
+                <h2 className="card-title mt-3">La Conquête sur YouTube</h2>
+                <p className="mt-4 text-sm leading-relaxed text-white/80">
+                  Abonnez-vous à la chaîne {YOUTUBE_CHANNEL.handle} pour être averti des nouvelles
+                  vidéos et des directs.
+                </p>
+                <a
+                  href={YOUTUBE_CHANNEL.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-link mt-6 text-white/85 hover:text-white"
+                >
+                  Ouvrir la chaîne <ArrowUpRight className="h-4 w-4" />
+                </a>
+              </div>
             </article>
           </RevealSection>
         </div>

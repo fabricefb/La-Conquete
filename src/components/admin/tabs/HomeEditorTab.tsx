@@ -544,11 +544,11 @@ const HOME_SECTIONS: HomeSectionSpec[] = [
   {
     id: 'teachings',
     title: 'Messages récents',
-    summary: 'Dernières prédications YouTube',
+    summary: 'Dernières publications Facebook, puis YouTube',
     icon: Film,
     shortcuts: [{ label: 'Prédications', tab: 'predications' }],
     autoNote:
-      'La section est automatique : les dernières vidéos de la chaîne apparaissent ici, la plus récente en premier, sans redéploiement.',
+      'La section est automatique : les dernières vidéos de la page Facebook apparaissent en premier, puis un accès à la chaîne YouTube plus bas. Aucun redéploiement nécessaire.',
   },
   {
     id: 'nextsteps',
@@ -597,10 +597,10 @@ const HOME_SECTIONS: HomeSectionSpec[] = [
         rows: 2,
         wide: true,
         default:
-          "Cinq portes d'entrée dans la vie de l'église : prédications, rendez-vous, ministères, médias et actualités.",
+          "Six portes d'entrée dans la vie de l'église : prédications, rendez-vous, ministères, médias, actualités et jeunesse.",
       },
     ],
-    autoNote: 'Les cinq cartes (photo, titre, destination) se gèrent dans Cartes Explorer.',
+    autoNote: 'Les six cartes (photo, titre, destination) se gèrent dans Cartes Explorer.',
     colors: true,
   },
   {

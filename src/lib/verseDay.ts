@@ -48,6 +48,33 @@ export interface VerseDayConfig {
   ornament: string;
   /** 0–100 */
   ornament_opacity: number;
+  /** Fondu linéaire du bas vers le haut sur l'ornement importé (0–100). */
+  ornament_fade: number;
+  /** Cadrage de la photo : décalage horizontal/vertical en % (−30 à 30). */
+  bg_x: number;
+  bg_y: number;
+  /** Zoom de la photo, en % (100 à 220). */
+  bg_scale: number;
+  /** Décalage et échelle du bloc de texte. */
+  text_x: number;
+  text_y: number;
+  text_scale: number;
+  /** Décalage et échelle de l'ornement. */
+  ornament_x: number;
+  ornament_y: number;
+  ornament_scale: number;
+  /** Décalage et échelle du logo. */
+  logo_x: number;
+  logo_y: number;
+  logo_scale: number;
+  /** Décalage et échelle de la signature. */
+  signature_x: number;
+  signature_y: number;
+  signature_scale: number;
+  /** Décalage et échelle du bandeau. */
+  ribbon_x: number;
+  ribbon_y: number;
+  ribbon_scale: number;
   /** Bandeau bas de la carte. */
   ribbon_color: string;
   ribbon_label: string;
@@ -74,6 +101,25 @@ export const DEFAULT_VERSE_CONFIG: VerseDayConfig = {
   citation_to: '',
   ornament: '',
   ornament_opacity: 18,
+  ornament_fade: 0,
+  bg_x: 0,
+  bg_y: 0,
+  bg_scale: 100,
+  text_x: 0,
+  text_y: 0,
+  text_scale: 100,
+  ornament_x: 0,
+  ornament_y: 0,
+  ornament_scale: 100,
+  logo_x: 0,
+  logo_y: 0,
+  logo_scale: 100,
+  signature_x: 0,
+  signature_y: 0,
+  signature_scale: 100,
+  ribbon_x: 0,
+  ribbon_y: 0,
+  ribbon_scale: 100,
   ribbon_color: '#0b1f4d',
   ribbon_label: 'Verset du jour',
 };
@@ -155,6 +201,11 @@ export function parseVerseConfig(raw: string | undefined | null): VerseDayConfig
       typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
     const hex = (value: unknown, fallback: string) =>
       typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback;
+    const num = (value: unknown, fallback: number, min: number, max: number) => {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.min(max, Math.max(min, Math.round(n)));
+    };
     return {
       ...merged,
       font: typeof merged.font === 'string' && merged.font.trim() ? merged.font.trim() : DEFAULT_VERSE_CONFIG.font,
@@ -167,7 +218,26 @@ export function parseVerseConfig(raw: string | undefined | null): VerseDayConfig
       citation_from: isoDate(merged.citation_from),
       citation_to: isoDate(merged.citation_to),
       ornament: typeof merged.ornament === 'string' ? merged.ornament : '',
-      ornament_opacity: Math.min(80, Math.max(0, Math.round(Number(merged.ornament_opacity) || 0))),
+      ornament_opacity: num(merged.ornament_opacity, 18, 0, 80),
+      ornament_fade: num(merged.ornament_fade, 0, 0, 100),
+      bg_x: num(merged.bg_x, 0, -30, 30),
+      bg_y: num(merged.bg_y, 0, -30, 30),
+      bg_scale: num(merged.bg_scale, 100, 100, 220),
+      text_x: num(merged.text_x, 0, -25, 25),
+      text_y: num(merged.text_y, 0, -25, 25),
+      text_scale: num(merged.text_scale, 100, 70, 130),
+      ornament_x: num(merged.ornament_x, 0, -50, 50),
+      ornament_y: num(merged.ornament_y, 0, -50, 50),
+      ornament_scale: num(merged.ornament_scale, 100, 40, 200),
+      logo_x: num(merged.logo_x, 0, -40, 40),
+      logo_y: num(merged.logo_y, 0, -30, 30),
+      logo_scale: num(merged.logo_scale, 100, 50, 180),
+      signature_x: num(merged.signature_x, 0, -30, 30),
+      signature_y: num(merged.signature_y, 0, -30, 30),
+      signature_scale: num(merged.signature_scale, 100, 70, 160),
+      ribbon_x: num(merged.ribbon_x, 0, -30, 30),
+      ribbon_y: num(merged.ribbon_y, 0, -30, 30),
+      ribbon_scale: num(merged.ribbon_scale, 100, 70, 130),
       ribbon_color: hex(merged.ribbon_color, DEFAULT_VERSE_CONFIG.ribbon_color),
       ribbon_label: text(merged.ribbon_label, DEFAULT_VERSE_CONFIG.ribbon_label, 40).trim()
         || DEFAULT_VERSE_CONFIG.ribbon_label,

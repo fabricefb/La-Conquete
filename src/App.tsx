@@ -1,9 +1,11 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import type { Page } from './lib/navigation';
+import { applyPageSeo, pageFromPath, pagePath } from './lib/seo';
 
 /* ─── Lazy-loaded pages (code splitting — ALL pages) ─── */
 const HomePage = lazy(() => import('./pages/HomePage').then(m => ({ default: m.HomePage })));
 const AboutPage = lazy(() => import('./pages/AboutPage').then(m => ({ default: m.AboutPage })));
+const DoctrinePage = lazy(() => import('./pages/DoctrinePage').then(m => ({ default: m.DoctrinePage })));
 const ActivitiesPage = lazy(() => import('./pages/ActivitiesPage').then(m => ({ default: m.ActivitiesPage })));
 const EventsPage = lazy(() => import('./pages/EventsPage').then(m => ({ default: m.EventsPage })));
 const MediaPage = lazy(() => import('./pages/MediaPage').then(m => ({ default: m.MediaPage })));
@@ -34,6 +36,7 @@ const DonsPage = lazy(() => import('./pages/DonsPage').then(m => ({ default: m.D
 const PasteursPage = lazy(() => import('./pages/PasteursPage').then(m => ({ default: m.PasteursPage })));
 const MinisteresPage = lazy(() => import('./pages/MinisteresPage').then(m => ({ default: m.MinisteresPage })));
 const MissionsPage = lazy(() => import('./pages/MissionsPage').then(m => ({ default: m.MissionsPage })));
+const JeunessePage = lazy(() => import('./pages/JeunessePage').then(m => ({ default: m.JeunessePage })));
 const EvangelisationPage = lazy(() => import('./pages/EvangelisationPage').then(m => ({ default: m.EvangelisationPage })));
 const BlogPage = lazy(() => import('./pages/BlogPage').then(m => ({ default: m.BlogPage })));
 const CulteFormPage = lazy(() => import('./pages/CulteFormPage').then(m => ({ default: m.CulteFormPage })));
@@ -41,14 +44,13 @@ const FormOrateurBrandedPage = lazy(() => import('./pages/FormOrateurBrandedPage
 const IntrouvablePage = lazy(() => import('./pages/IntrouvablePage').then(m => ({ default: m.IntrouvablePage })));
 const ConfidentialitePage = lazy(() => import('./pages/ConfidentialitePage').then(m => ({ default: m.ConfidentialitePage })));
 
-const VALID_PAGES: Page[] = ['home', 'about', 'activities', 'events', 'media', 'contact', 'dons', 'admin', 'introuvable', 'connexion', 'dashboard', 'crm', 'reports', 'communication', 'pastoral', 'predications', 'annonces', 'communiques', 'verset', 'pasteurs', 'ministeres', 'missions', 'evangelisation', 'blog', 'confidentialite'];
+const VALID_PAGES: Page[] = ['home', 'about', 'doctrine', 'activities', 'events', 'media', 'contact', 'dons', 'admin', 'introuvable', 'connexion', 'dashboard', 'crm', 'reports', 'communication', 'pastoral', 'predications', 'annonces', 'communiques', 'verset', 'pasteurs', 'ministeres', 'missions', 'jeunesse', 'evangelisation', 'blog', 'confidentialite'];
 
 /* Anciennes URL conservées : on redirige vers la page qui porte désormais
    l'information, sans casser les liens déjà partagés. */
 const LEGACY_ROUTES: Record<string, Page> = {
   vision: 'about',
   culte: 'activities',
-  jeunesse: 'activities',
   enseignements: 'blog',
   emissions: 'media',
   emision: 'media',
@@ -60,17 +62,19 @@ const LEGACY_ROUTES: Record<string, Page> = {
    révéler l'adresse réelle de l'administration. */
 
 function getPage(): Page {
-  // Lien direct /confidentialite (utilisé par Google pour la politique de confidentialité).
-  const path = window.location.pathname.replace(/\/+$/, '');
-  if (!window.location.hash && path.endsWith('/confidentialite')) return 'confidentialite';
+  // Les anciens liens #page restent valables : le hash est lu en premier.
   const h = window.location.hash.replace('#', '').replace(/^\/+/, '');
-  const base = h.split('/')[0];
-  const resolved = base === 'bo' || base === 'backoffice'
-    ? 'admin'
-    : base === 'admin'
-      ? 'introuvable'
-      : LEGACY_ROUTES[base] ?? base;
-  return VALID_PAGES.includes(resolved as Page) ? (resolved as Page) : 'home';
+  if (h) {
+    const base = h.split('/')[0];
+    const resolved = base === 'bo' || base === 'backoffice'
+      ? 'admin'
+      : base === 'admin'
+        ? 'introuvable'
+        : LEGACY_ROUTES[base] ?? base;
+    return VALID_PAGES.includes(resolved as Page) ? (resolved as Page) : 'home';
+  }
+  // Pages publiques : URL réelle indexable (/contact, /a-propos…).
+  return pageFromPath(window.location.pathname) ?? 'home';
 }
 
 /* ─── Page loading spinner ─── */
@@ -133,19 +137,39 @@ function AppRouter() {
     // Handle #connexion route → open auth modal
     if (page === 'connexion') {
       openAuth('login');
-      window.location.hash = '#home';
+      window.history.replaceState(null, '', '/');
+      setPage('home');
       return;
     }
     // Préserve un sous-chemin (ex. #blog/mon-article) tant qu'on reste sur la page.
     const raw = window.location.hash.replace('#', '').replace(/^\/+/, '');
     if (raw.split('/')[0] === page && raw !== page) return;
+
+    // Pages publiques : URL réelle, sans dièse, pour l'indexation Google.
+    const publicPath = pagePath(page);
+    if (publicPath) {
+      const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+      if (currentPath === publicPath && !window.location.hash) return;
+      if (window.location.hash) {
+        window.history.replaceState(null, '', publicPath);
+      } else {
+        window.history.pushState(null, '', publicPath);
+      }
+      return;
+    }
+
     // #admin est un leurre : on laisse l'adresse tapée telle quelle.
     if (page === 'introuvable') return;
     // L'espace interne garde son adresse courte : #bo.
     const target = page === 'admin' ? 'bo' : page;
     if (raw === target) return;
     window.location.hash = target;
-  }, [page, openAuth, formToken, formOrateurToken]);
+  }, [page, openAuth, formToken, formOrateurToken, setPage]);
+
+  // Titre, description, canonical et robots propres à chaque page.
+  useEffect(() => {
+    applyPageSeo(page, Boolean(formToken || formOrateurToken));
+  }, [page, formToken, formOrateurToken]);
 
   /* Pages publiques → registre « angles droits ». L'espace interne conserve
      ses pilules et ses switchs arrondis. */
@@ -174,7 +198,11 @@ function AppRouter() {
       }
     };
     window.addEventListener('hashchange', fn);
-    return () => window.removeEventListener('hashchange', fn);
+    window.addEventListener('popstate', fn);
+    return () => {
+      window.removeEventListener('hashchange', fn);
+      window.removeEventListener('popstate', fn);
+    };
   }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [page]);
 
@@ -193,6 +221,7 @@ function AppRouter() {
               switch (page) {
                 case 'home': return <HomePage {...nav} />;
                 case 'about': return <AboutPage {...nav} />;
+                case 'doctrine': return <DoctrinePage {...nav} />;
                 case 'activities': return <ActivitiesPage {...nav} />;
                 case 'events': return <EventsPage {...nav} />;
                 case 'media': return <MediaPage {...nav} />;
@@ -213,6 +242,7 @@ function AppRouter() {
                 case 'pasteurs': return <PasteursPage {...nav} />;
                 case 'ministeres': return <MinisteresPage {...nav} />;
                 case 'missions': return <MissionsPage {...nav} />;
+                case 'jeunesse': return <JeunessePage {...nav} />;
                 case 'evangelisation': return <EvangelisationPage {...nav} />;
                 case 'blog': return <BlogPage {...nav} />;
                 default: return <HomePage {...nav} />;

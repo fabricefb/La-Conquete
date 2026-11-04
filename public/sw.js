@@ -1,4 +1,4 @@
-const CACHE_NAME = 'la-conquete-v11';
+const CACHE_NAME = 'la-conquete-v14';
 const PRECACHE_URLS = [
   '/',
   '/index.html',

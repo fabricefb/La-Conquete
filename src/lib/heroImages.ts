@@ -13,6 +13,7 @@ export const PAGE_HERO_IMAGES: Record<string, string> = {
   emissions: '/church-photo-1.webp',
   enseignements: '/church-photo-3.webp',
   events: '/priere.webp',
+  'generation-espoir': '/church-photo-3.webp',
   home: '/church-photo-3.webp',
   jeunesse: '/church-photo-2.webp',
   media: '/predication-1.webp',

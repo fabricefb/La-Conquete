@@ -1,6 +1,7 @@
 export type Page =
   | 'home'
   | 'about'
+  | 'doctrine'
   | 'activities'
   | 'events'
   | 'media'

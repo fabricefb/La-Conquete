@@ -33,6 +33,7 @@ const tabGroups: TabGroup[] = [
     title: 'Pages',
     tabs: [
       { id: 'homepage_builder', label: "Accueil — sections", Icon: LayoutDashboard },
+      { id: 'menu', label: 'Menu du site', Icon: Menu },
       { id: 'guide', label: 'Guide', Icon: BookOpen },
     ],
   },

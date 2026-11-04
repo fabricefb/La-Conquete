@@ -9,6 +9,8 @@ import { SiteFooter } from '../components/SiteFooter';
 import { MobileNav } from '../components/MobileNav';
 import { InteractiveMap } from '../components/InteractiveMap';
 import { UniversalHero } from '../components/UniversalHero';
+import { FaqReassurance } from '../components/home/FaqReassurance';
+import { FAQ_ITEMS_DEFAULT, FAQ_REASSURANCE_DEFAULT } from '../lib/faq';
 import { MapPin, Phone, Mail, Send, Navigation, ArrowRight } from '../lib/icons';
 import { useServiceTimes } from '../lib/hooks/useServiceTimes';
 import { CHURCH, churchSetting } from '../lib/church';
@@ -200,6 +202,31 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
   const mapTitle = getContent(contentMap, 'map', 'title', 'Nos lieux de culte');
   const mapDescription = getContent(contentMap, 'map', 'description', '');
   const directionsText = getContent(contentMap, 'map', 'cta_text', 'Itinéraire');
+
+  const faqLabel = getContent(contentMap, 'faq', 'label', 'Avant de venir');
+  const faqTitle = getContent(contentMap, 'faq', 'title', 'Questions fréquentes');
+  const faqIntro = getContent(
+    contentMap,
+    'faq',
+    'intro',
+    "Les réponses aux questions qu'on nous pose le plus souvent, sans détour.",
+  );
+  const faqItems = FAQ_ITEMS_DEFAULT
+    .map((item, i) => ({
+      q: getContent(contentMap, 'faq', `q${i + 1}`, item.q).trim(),
+      a: getContent(contentMap, 'faq', `a${i + 1}`, item.a).trim(),
+    }))
+    .filter((item) => item.q && item.a);
+  const reassuranceLabel = getContent(contentMap, 'faq', 'reassurance_label', 'Nos engagements');
+  const reassurancePoints = FAQ_REASSURANCE_DEFAULT
+    .map((point, i) => getContent(contentMap, 'faq', `point_${i + 1}`, point).trim())
+    .filter(Boolean);
+  const faithLinkLabel = getContent(
+    contentMap,
+    'faq',
+    'faith_link_label',
+    'Une question de foi ? Découvrir notre doctrine',
+  );
 
   const socialLabel = getContent(contentMap, 'social', 'heading_label', 'Réseaux sociaux');
   const socialLinks = visibleSocialLinks(settingsMap);
@@ -593,6 +620,22 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
           </div>
         </div>
       </section>
+
+      {/* ─── AVANT DE VENIR (FAQ pratique) ─── */}
+      {faqItems.length > 0 && (
+        <FaqReassurance
+          label={faqLabel}
+          title={faqTitle}
+          intro={faqIntro}
+          items={faqItems}
+          reassuranceLabel={reassuranceLabel}
+          points={reassurancePoints}
+          faithLink={{
+            label: faithLinkLabel,
+            onClick: () => onNavigate('doctrine'),
+          }}
+        />
+      )}
 
       {/* ─── MAP SECTION ─── */}
       <section className="py-12 md:py-20 lg:py-24">

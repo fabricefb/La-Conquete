@@ -62,6 +62,9 @@ export function VerseCardVisual({ verse, config, className = '' }: VerseCardVisu
   const bgColor = resolveBgColor(config.bg) ?? '#070932';
   const opacity = Math.min(100, Math.max(0, config.overlay_opacity)) / 100;
   const ornamentOpacity = Math.min(80, Math.max(0, config.ornament_opacity)) / 100;
+  const ornamentFade = Math.min(100, Math.max(0, config.ornament_fade));
+  const layerTransform = (x: number, y: number, scale: number) =>
+    `translate(${x}%, ${y}%) scale(${Math.max(0.2, scale / 100)})`;
 
   useEffect(() => { void ensureVerseFont(config.font); }, [config.font]);
 
@@ -76,6 +79,11 @@ export function VerseCardVisual({ verse, config, className = '' }: VerseCardVisu
           alt=""
           aria-hidden="true"
           className="absolute inset-0 h-full w-full object-cover"
+          style={{
+            objectPosition: `${50 + config.bg_x}% ${50 + config.bg_y}%`,
+            transform: `scale(${config.bg_scale / 100})`,
+            transformOrigin: 'center',
+          }}
           loading="lazy"
         />
       )}
@@ -89,20 +97,37 @@ export function VerseCardVisual({ verse, config, className = '' }: VerseCardVisu
         className="absolute inset-0"
         style={{ background: 'linear-gradient(180deg, rgba(4,8,28,0.35) 0%, rgba(4,8,28,0) 35%, rgba(4,8,28,0.55) 100%)' }}
       />
-      {/* Ornement PNG transparent, sous le texte et au-dessus du fond. */}
+      {/* Ornement PNG transparent, sous le texte et au-dessus du fond.
+          Le fondu linéaire part du bas pour souder l'ornement au fond. */}
       {config.ornament && (
         <img
           src={config.ornament}
           alt=""
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-          style={{ opacity: ornamentOpacity }}
+          style={{
+            opacity: ornamentOpacity,
+            transform: layerTransform(config.ornament_x, config.ornament_y, config.ornament_scale),
+            transformOrigin: 'center',
+            ...(ornamentFade > 0
+              ? {
+                  WebkitMaskImage: `linear-gradient(to top, transparent 0%, #000 ${ornamentFade}%)`,
+                  maskImage: `linear-gradient(to top, transparent 0%, #000 ${ornamentFade}%)`,
+                }
+              : {}),
+          }}
         />
       )}
 
       <div className="relative z-10 flex h-full flex-col px-7 py-6 sm:px-9 sm:py-7">
         {/* Logo centré, comme sur la maquette */}
-        <div className="flex justify-center">
+        <div
+          className="flex justify-center"
+          style={{
+            transform: layerTransform(config.logo_x, config.logo_y, config.logo_scale),
+            transformOrigin: 'center',
+          }}
+        >
           <img
             src="/logo-conquete.png"
             alt={CHURCH.shortName}
@@ -111,46 +136,68 @@ export function VerseCardVisual({ verse, config, className = '' }: VerseCardVisu
         </div>
 
         <div className="flex flex-1 flex-col items-center justify-center text-center">
-          <span
-            aria-hidden="true"
-            className="font-serif text-6xl font-bold leading-[0.55] sm:text-7xl"
-            style={{ color: config.accent_color }}
+          <div
+            className="flex w-full flex-col items-center"
+            style={{
+              transform: layerTransform(config.text_x, config.text_y, config.text_scale),
+              transformOrigin: 'center',
+            }}
           >
-            &ldquo;
-          </span>
-          <HighlightedVerse
-            text={`« ${verse.text} »`}
-            accent={config.accent_color}
-            color={config.text_color}
-            className="mt-4 text-[15px] font-medium leading-relaxed sm:text-lg"
-          />
-          {verse.reference && (
-            <p className="mt-6 text-[13px] font-semibold sm:text-sm" style={{ color: config.text_color }}>
-              <span
-                className="inline-block border-b pb-1.5"
-                style={{ borderColor: config.accent_color }}
-              >
-                {verse.reference}
-              </span>
-            </p>
-          )}
-          {verse.note && (
-            <p
-              className="mt-4 max-w-[36ch] text-xs italic leading-relaxed"
-              style={{ color: config.text_color, opacity: 0.82 }}
+            <span
+              aria-hidden="true"
+              className="font-serif text-6xl font-bold leading-[0.55] sm:text-7xl"
+              style={{ color: config.accent_color }}
             >
-              {verse.note}
-            </p>
-          )}
+              &ldquo;
+            </span>
+            <HighlightedVerse
+              text={`« ${verse.text} »`}
+              accent={config.accent_color}
+              color={config.text_color}
+              className="mt-4 text-[15px] font-medium leading-relaxed sm:text-lg"
+            />
+            {verse.reference && (
+              <p className="mt-6 text-[13px] font-semibold sm:text-sm" style={{ color: config.text_color }}>
+                <span
+                  className="inline-block border-b pb-1.5"
+                  style={{ borderColor: config.accent_color }}
+                >
+                  {verse.reference}
+                </span>
+              </p>
+            )}
+            {verse.note && (
+              <p
+                className="mt-4 max-w-[36ch] text-xs italic leading-relaxed"
+                style={{ color: config.text_color, opacity: 0.82 }}
+              >
+                {verse.note}
+              </p>
+            )}
+          </div>
           {config.signature && (
-            <p className="mt-4 text-lg italic" style={{ color: config.text_color, opacity: 0.92 }}>
+            <p
+              className="mt-4 text-lg italic"
+              style={{
+                color: config.text_color,
+                opacity: 0.92,
+                transform: layerTransform(config.signature_x, config.signature_y, config.signature_scale),
+                transformOrigin: 'center',
+              }}
+            >
               {config.signature}
             </p>
           )}
         </div>
 
         {/* Bandeau bas : cercle blanc + libellé */}
-        <div className="flex justify-center">
+        <div
+          className="flex justify-center"
+          style={{
+            transform: layerTransform(config.ribbon_x, config.ribbon_y, config.ribbon_scale),
+            transformOrigin: 'center',
+          }}
+        >
           <span
             className="inline-flex w-full max-w-[380px] items-center gap-3 rounded-full py-2 pl-2 pr-7 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.7)]"
             style={{ backgroundColor: config.ribbon_color }}
@@ -288,10 +335,12 @@ export async function renderVerseCardPng(verse: DailyVerse, config: VerseDayConf
   ctx.fillRect(0, 0, EXPORT_W, EXPORT_H);
   if (bgSrc) {
     const img = await loadImage(bgSrc);
-    const scale = Math.max(EXPORT_W / img.width, EXPORT_H / img.height);
+    const scale = Math.max(EXPORT_W / img.width, EXPORT_H / img.height) * (config.bg_scale / 100);
     const w = img.width * scale;
     const h = img.height * scale;
-    ctx.drawImage(img, (EXPORT_W - w) / 2, (EXPORT_H - h) / 2, w, h);
+    const posX = (50 + config.bg_x) / 100;
+    const posY = (50 + config.bg_y) / 100;
+    ctx.drawImage(img, (EXPORT_W - w) * posX, (EXPORT_H - h) * posY, w, h);
   }
 
   ctx.globalAlpha = Math.min(100, Math.max(0, config.overlay_opacity)) / 100;
@@ -306,26 +355,55 @@ export async function renderVerseCardPng(verse: DailyVerse, config: VerseDayConf
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, EXPORT_W, EXPORT_H);
 
-  // Ornement transparent, centré sur la carte.
+  // Ornement transparent, centré sur la carte, avec fondu bas → haut.
   if (config.ornament) {
     try {
       const orn = await loadImage(config.ornament);
       const box = EXPORT_W * 0.86;
-      const scale = Math.min(box / orn.width, (EXPORT_H * 0.86) / orn.height);
+      const scale = Math.min(box / orn.width, (EXPORT_H * 0.86) / orn.height)
+        * (config.ornament_scale / 100);
       const w = orn.width * scale;
       const h = orn.height * scale;
-      ctx.globalAlpha = Math.min(80, Math.max(0, config.ornament_opacity)) / 100;
-      ctx.drawImage(orn, (EXPORT_W - w) / 2, (EXPORT_H - h) / 2, w, h);
-      ctx.globalAlpha = 1;
+      const layer = document.createElement('canvas');
+      layer.width = Math.max(1, Math.round(w));
+      layer.height = Math.max(1, Math.round(h));
+      const lctx = layer.getContext('2d');
+      if (lctx) {
+        lctx.drawImage(orn, 0, 0, layer.width, layer.height);
+        const fade = Math.min(100, Math.max(0, config.ornament_fade));
+        if (fade > 0) {
+          lctx.globalCompositeOperation = 'destination-out';
+          const g = lctx.createLinearGradient(0, layer.height, 0, 0);
+          g.addColorStop(0, 'rgba(0,0,0,1)');
+          g.addColorStop(fade / 100, 'rgba(0,0,0,0)');
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          lctx.fillStyle = g;
+          lctx.fillRect(0, 0, layer.width, layer.height);
+          lctx.globalCompositeOperation = 'source-over';
+        }
+        ctx.globalAlpha = Math.min(80, Math.max(0, config.ornament_opacity)) / 100;
+        ctx.drawImage(
+          layer,
+          (EXPORT_W - w) / 2 + (EXPORT_W * config.ornament_x) / 100,
+          (EXPORT_H - h) / 2 + (EXPORT_H * config.ornament_y) / 100,
+        );
+        ctx.globalAlpha = 1;
+      }
     } catch { /* ornement facultatif */ }
   }
 
   // Logo centré
   try {
     const logo = await loadImage('/logo-conquete.png');
-    const logoW = 300;
+    const logoW = 300 * (config.logo_scale / 100);
     const logoH = (logo.height / logo.width) * logoW;
-    ctx.drawImage(logo, (EXPORT_W - logoW) / 2, 78, logoW, logoH);
+    ctx.drawImage(
+      logo,
+      (EXPORT_W - logoW) / 2 + (EXPORT_W * config.logo_x) / 100,
+      78 + (EXPORT_H * config.logo_y) / 100,
+      logoW,
+      logoH,
+    );
   } catch { /* logo facultatif */ }
 
   const cx = EXPORT_W / 2;
@@ -354,6 +432,15 @@ export async function renderVerseCardPng(verse: DailyVerse, config: VerseDayConf
   const signatureHeight = config.signature ? 58 : 0;
   const blockHeight = 130 + lines.length * lineHeight + refHeight + noteHeight + signatureHeight;
   let y = contentTop + Math.max(0, (contentBottom - contentTop - blockHeight) / 2);
+
+  const textPivotY = (contentTop + contentBottom) / 2;
+  ctx.save();
+  ctx.translate(
+    cx + (EXPORT_W * config.text_x) / 100,
+    textPivotY + (EXPORT_H * config.text_y) / 100,
+  );
+  ctx.scale(config.text_scale / 100, config.text_scale / 100);
+  ctx.translate(-cx, -textPivotY);
 
   // Guillemets
   ctx.fillStyle = config.accent_color;
@@ -396,19 +483,36 @@ export async function renderVerseCardPng(verse: DailyVerse, config: VerseDayConf
     ctx.globalAlpha = 1;
     cursor += 16;
   }
+  ctx.restore();
 
   // Signature
   if (config.signature) {
+    const signatureY = cursor + 8;
+    ctx.save();
+    ctx.translate(
+      cx + (EXPORT_W * config.signature_x) / 100,
+      signatureY + (EXPORT_H * config.signature_y) / 100,
+    );
+    ctx.scale(config.signature_scale / 100, config.signature_scale / 100);
+    ctx.translate(-cx, -signatureY);
     ctx.fillStyle = config.text_color;
     ctx.globalAlpha = 0.92;
     ctx.font = `italic 40px ${serif}`;
     ctx.textAlign = 'center';
-    ctx.fillText(config.signature, cx, cursor + 8);
+    ctx.fillText(config.signature, cx, signatureY);
     ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   // Bandeau bas : cercle blanc + libellé
   const ribbonW = 640;
+  ctx.save();
+  ctx.translate(
+    cx + (EXPORT_W * config.ribbon_x) / 100,
+    ribbonY + ribbonH / 2 + (EXPORT_H * config.ribbon_y) / 100,
+  );
+  ctx.scale(config.ribbon_scale / 100, config.ribbon_scale / 100);
+  ctx.translate(-cx, -(ribbonY + ribbonH / 2));
   ctx.beginPath();
   ctx.roundRect(cx - ribbonW / 2, ribbonY, ribbonW, ribbonH, ribbonH / 2);
   ctx.fillStyle = config.ribbon_color;
@@ -421,6 +525,7 @@ export async function renderVerseCardPng(verse: DailyVerse, config: VerseDayConf
   ctx.font = `italic 800 40px Poppins, "Segoe UI", Arial, sans-serif`;
   ctx.textAlign = 'center';
   ctx.fillText(config.ribbon_label, cx + 34, ribbonY + 60);
+  ctx.restore();
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Export impossible'))), 'image/png');

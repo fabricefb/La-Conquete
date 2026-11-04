@@ -8,7 +8,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { imageSrcSet } from '../lib/images';
 import type { HeroSlide } from '../lib/heroSlides';
 
@@ -50,13 +50,13 @@ function usePrefersReducedMotion() {
   return reduced;
 }
 
-const pad = (value: number) => String(value).padStart(2, '0');
+const formatCounter = (value: number) => String(value).padStart(2, '0');
 
 export function HeroSlider({
   slides,
   onNavigate,
   watermark = '',
-  autoPlayMs = 9000,
+  autoPlayMs = 8000,
   ariaLabel = 'À la une',
   renderExtra,
   className = '',
@@ -248,8 +248,7 @@ export function HeroSlider({
           return (
             <article
               key={slide.id}
-              className="hero-slide relative flex w-full shrink-0 items-end"
-              role="group"
+              className={`hero-slide relative flex w-full shrink-0 items-end ${isActive ? 'is-active' : ''}`}              role="group"
               aria-roledescription="diapositive"
               aria-label={`${i + 1} sur ${count}`}
               aria-hidden={!isActive}
@@ -313,7 +312,7 @@ export function HeroSlider({
                     }}
                   >
                     {slide.eyebrow && (
-                      <div className="flex items-center gap-3 sm:gap-4">
+                      <div className="hero-in hero-in-1 flex items-center gap-3 sm:gap-4">
                         <span className="rule-accent w-8 shrink-0 sm:w-16" />
                         <p className="section-eyebrow text-[10px] leading-snug sm:text-[11px]">
                           {slide.eyebrow}
@@ -322,21 +321,21 @@ export function HeroSlider({
                     )}
 
                     {(slide.titleLine1 || slide.titleLine2) && (
-                      <h1 className="hero-display-title mt-4 sm:mt-5">
+                      <h1 className="hero-in hero-in-2 hero-display-title mt-4 sm:mt-5">
                         {slide.titleLine1 && <span className="block">{slide.titleLine1}</span>}
                         {slide.titleLine2 && <span className="block">{slide.titleLine2}</span>}
                       </h1>
                     )}
 
                     {slide.text && (
-                      <p className="mt-4 max-w-xl text-[14px] leading-relaxed text-cream/80 sm:mt-5 sm:text-[15px]">
+                      <p className="hero-in hero-in-3 mt-4 max-w-xl text-[14px] leading-relaxed text-cream/80 sm:mt-5 sm:text-[15px]">
                         {slide.text}
                       </p>
                     )}
 
                     {slide.verse && (
                       <div
-                        className="mt-5 max-w-xl border-l-2 pl-4 sm:mt-6 sm:pl-5"
+                        className="hero-in hero-in-4 mt-5 max-w-xl border-l-2 pl-4 sm:mt-6 sm:pl-5"
                         style={{ borderColor: 'rgb(var(--brand-red-rgb))' }}
                       >
                         <blockquote className="verse-quote text-[0.95rem] sm:text-[1.0625rem]">
@@ -346,11 +345,11 @@ export function HeroSlider({
                     )}
 
                     {isActive && renderExtra ? (
-                      <div className="mt-6">{renderExtra(i)}</div>
+                      <div className="hero-in hero-in-4 mt-6">{renderExtra(i)}</div>
                     ) : null}
 
                     {(slide.cta || slide.cta2) && (
-                      <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+                      <div className="hero-in hero-in-5 mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                         {slide.cta && (
                           <button
                             type="button"
@@ -389,57 +388,11 @@ export function HeroSlider({
         </span>
       )}
 
-      {/* ── Navigation : compteur, flèches et segments, sous l'en-tête ── */}
-      <div className="absolute right-4 top-[max(5.5rem,calc(env(safe-area-inset-top)+4.5rem))] z-30 flex flex-col items-end gap-2.5 sm:right-6 lg:right-8">
-        <div className="flex items-center gap-2.5">
-          <span className="font-hero text-[12px] uppercase leading-none tracking-[0.24em] text-cream/75 tabular-nums sm:text-[13px]">
-            {pad(safeIndex + 1)}
-            <span className="mx-1.5 text-cream/30">/</span>
-            {pad(count)}
-          </span>
-          <button
-            type="button"
-            onClick={goPrev}
-            disabled={count <= 1}
-            aria-label="Diapositive précédente"
-            className="flex h-9 w-9 items-center justify-center border border-cream/25 bg-cream/10 text-cream backdrop-blur-md transition-colors hover:border-evangile-600 hover:bg-evangile-600 hover:text-white disabled:opacity-30 disabled:hover:border-cream/25 disabled:hover:bg-cream/10 disabled:hover:text-cream sm:h-10 sm:w-10"
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={goNext}
-            disabled={count <= 1}
-            aria-label="Diapositive suivante"
-            className="flex h-9 w-9 items-center justify-center border border-cream/25 bg-cream/10 text-cream backdrop-blur-md transition-colors hover:border-evangile-600 hover:bg-evangile-600 hover:text-white disabled:opacity-30 disabled:hover:border-cream/25 disabled:hover:bg-cream/10 disabled:hover:text-cream sm:h-10 sm:w-10"
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-
-        {count > 1 && (
-          <div className="flex items-center gap-1" aria-label="Choisir une diapositive">
-            {slides.map((slide, i) => (
-              <button
-                key={slide.id}
-                type="button"
-                onClick={() => goTo(i)}
-                aria-label={`Diapositive ${i + 1}`}
-                aria-current={i === safeIndex ? 'true' : undefined}
-                className="group flex h-5 items-center"
-              >
-                <span
-                  className={`block h-0.5 transition-all duration-500 ${
-                    i === safeIndex
-                      ? 'w-9 bg-evangile-600'
-                      : 'w-4 bg-cream/30 group-hover:bg-cream/60'
-                  }`}
-                />
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      {/* Rotation automatique : le changement est annoncé aux lecteurs d’écran
+          sans afficher de compteur ni de flèches sur le visuel. */}
+      <p className="sr-only" aria-live="polite">
+        Diapositive {formatCounter(safeIndex + 1)} sur {formatCounter(count)}
+      </p>
 
       {/* Filet de progression de la lecture automatique, au bas du héro. */}
       {count > 1 && !reduced && (

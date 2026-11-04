@@ -57,7 +57,7 @@ export function ActivitiesPage({ onNavigate }: PageProps) {
           slides={heroSlides}
           watermark="Activités"
           onNavigate={(page) => onNavigate(page as Page)}
-          autoPlayMs={9000}
+          autoPlayMs={8000}
           renderExtra={() => (
             <p className="text-[11px] uppercase tracking-[0.22em] text-cream/55">
               Prochain culte · {formatNextDate(next.at)} — {next.service}

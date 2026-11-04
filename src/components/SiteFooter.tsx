@@ -9,6 +9,7 @@ import { db, buildSettingsMap, isSupabaseConfigured } from '../lib/supabase';
 import { CHURCH, churchSetting } from '../lib/church';
 import { useServiceTimes } from '../lib/hooks/useServiceTimes';
 import { visibleSocialLinks } from '../lib/socials';
+import { pagePath } from '../lib/seo';
 
 import { resolveLogo } from '../lib/brand';
 
@@ -23,25 +24,47 @@ interface FooterLink {
   page: Page;
 }
 
-const CHURCH_LINKS: FooterLink[] = [
-  { label: 'Accueil', page: 'home' },
-  { label: 'Qui sommes-nous', page: 'about' },
-  { label: 'Notre vision', page: 'about' },
-  { label: 'Équipe pastorale', page: 'pasteurs' },
-];
-
-const LIFE_LINKS: FooterLink[] = [
-  { label: 'Activités & horaires', page: 'activities' },
-  { label: 'Événements', page: 'events' },
-  { label: 'Nos ministères', page: 'ministeres' },
-  { label: 'Missions & extensions', page: 'missions' },
-  { label: 'Contact', page: 'contact' },
-];
-
-const MEDIA_LINKS: FooterLink[] = [
-  { label: 'Prédications', page: 'predications' },
-  { label: 'Blog', page: 'blog' },
-  { label: 'Médias', page: 'media' },
+const FOOTER_GROUPS: { title: string; links: FooterLink[] }[] = [
+  {
+    title: 'L’Église',
+    links: [
+      { label: 'Notre histoire', page: 'about' },
+      { label: 'Notre vision', page: 'about' },
+      { label: 'Notre leadership', page: 'pasteurs' },
+      { label: 'Ce que nous croyons', page: 'doctrine' },
+      { label: 'Nos ministères', page: 'ministeres' },
+    ],
+  },
+  {
+    title: 'Vie de l’Église',
+    links: [
+      { label: 'Cultes & horaires', page: 'activities' },
+      { label: 'Génération Espoir — Jeunesse', page: 'jeunesse' },
+      { label: 'Événements', page: 'events' },
+      { label: 'Culte en direct', page: 'media' },
+      { label: 'Nos églises & extensions', page: 'missions' },
+      { label: 'Évangélisation', page: 'evangelisation' },
+    ],
+  },
+  {
+    title: 'Actualité',
+    links: [
+      { label: 'Annonces', page: 'annonces' },
+      { label: 'Communiqués', page: 'communiques' },
+      { label: 'Blog & enseignements', page: 'blog' },
+      { label: 'Verset du jour', page: 'verset' },
+      { label: 'Événements', page: 'events' },
+    ],
+  },
+  {
+    title: 'Médias',
+    links: [
+      { label: 'Prédications', page: 'predications' },
+      { label: 'Toutes les vidéos', page: 'media' },
+      { label: 'Blog & enseignements', page: 'blog' },
+      { label: 'Verset du jour', page: 'verset' },
+    ],
+  },
 ];
 
 export function SiteFooter({ onNavigate, theme: themeProp, onToggleTheme: toggleProp }: SiteFooterProps) {
@@ -123,12 +146,6 @@ export function SiteFooter({ onNavigate, theme: themeProp, onToggleTheme: toggle
   const socialLinks = visibleSocialLinks(settingsMap);
   const whatsappHref = socialLinks.find((s) => s.key === 'whatsapp_url')?.href ?? '';
 
-  const linkGroups: { title: string; links: FooterLink[] }[] = [
-    { title: 'L’Église', links: CHURCH_LINKS },
-    { title: 'Vie de l’Église', links: LIFE_LINKS },
-    { title: 'Médias', links: MEDIA_LINKS },
-  ];
-
   if (isPwaMobile) return null;
 
   return (
@@ -163,13 +180,17 @@ export function SiteFooter({ onNavigate, theme: themeProp, onToggleTheme: toggle
             ))}
           </div>
 
-          <button
-            onClick={() => onNavigate('activities')}
+          <a
+            href="/activites"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('activities');
+            }}
             className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted transition-colors hover:text-cream"
           >
             Tous les horaires
             <ArrowRight className="h-3.5 w-3.5" />
-          </button>
+          </a>
         </div>
       </div>
 
@@ -177,13 +198,17 @@ export function SiteFooter({ onNavigate, theme: themeProp, onToggleTheme: toggle
         <div className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-4 lg:grid-cols-12">
           {/* Brand + social */}
           <div className="col-span-2 flex flex-col gap-5 sm:col-span-4 lg:col-span-3">
-            <button
-              onClick={handleLogoClick}
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                handleLogoClick();
+              }}
               className="logo-plate w-fit transition-opacity hover:opacity-80"
               aria-label="La Conquête — Accueil"
             >
               <img src={logoUrl} alt={churchName} className="h-[60px] w-auto object-contain" />
-            </button>
+            </a>
             <p className="max-w-sm text-sm leading-relaxed text-muted">
               {churchName} — Ancrée dans la foi, ouverte à tous, engagée dans la communauté de {city}.
             </p>
@@ -206,35 +231,43 @@ export function SiteFooter({ onNavigate, theme: themeProp, onToggleTheme: toggle
             </div>
           </div>
 
-          {/* Sitemap */}
-          {linkGroups.map((group) => {
-            const wide = group.title === 'Médias';
-            return (
-              <nav
-                key={group.title}
-                aria-label={group.title}
-                className={`${wide ? 'col-span-2' : 'col-span-1'} lg:col-span-2`}
-              >
-                <h3 className="mb-4 text-[10px] font-semibold uppercase tracking-[0.2em] text-cream">
-                  {group.title}
-                </h3>
-                <ul className={wide
-                  ? 'grid grid-cols-2 gap-x-4 gap-y-2.5 lg:flex lg:flex-col lg:gap-2.5'
-                  : 'flex flex-col gap-2.5'}>
-                  {group.links.map((link) => (
-                    <li key={link.page + link.label}>
-                      <button
-                        onClick={() => onNavigate(link.page)}
-                        className="text-left text-sm text-muted transition-colors duration-200 hover:text-cream"
-                      >
-                        {link.label}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
-            );
-          })}
+          {/* Sitemap — les mêmes rubriques que le menu */}
+          <nav aria-label="Plan du site" className="col-span-2 sm:col-span-4 lg:col-span-6">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-4">
+              {FOOTER_GROUPS.map((group) => (
+                <div key={group.title}>
+                  <h3 className="mb-4 text-[10px] font-semibold uppercase tracking-[0.2em] text-cream">
+                    {group.title}
+                  </h3>
+                  <ul className="flex flex-col gap-2.5">
+                    {group.links.map((link) => (
+                      <li key={link.page + link.label}>
+                        {pagePath(link.page) ? (
+                          <a
+                            href={pagePath(link.page)!}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              onNavigate(link.page);
+                            }}
+                            className="text-left text-sm text-muted transition-colors duration-200 hover:text-cream"
+                          >
+                            {link.label}
+                          </a>
+                        ) : (
+                          <button
+                            onClick={() => onNavigate(link.page)}
+                            className="text-left text-sm text-muted transition-colors duration-200 hover:text-cream"
+                          >
+                            {link.label}
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </nav>
 
           {/* Contact */}
           <div className="col-span-2 sm:col-span-4 lg:col-span-3">
@@ -310,20 +343,28 @@ export function SiteFooter({ onNavigate, theme: themeProp, onToggleTheme: toggle
                 WhatsApp
               </a>
             )}
-            <button
-              onClick={() => onNavigate('contact')}
+            <a
+              href="/contact"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('contact');
+              }}
               className="flex items-center justify-center gap-2 border border-line px-3 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-cream transition-colors hover:border-evangile-600"
             >
               <Mail className="h-4 w-4 text-accent-400" />
               Écrire
-            </button>
-            <button
-              onClick={() => onNavigate('dons')}
+            </a>
+            <a
+              href="/dons"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('dons');
+              }}
               className="flex items-center justify-center gap-2 border border-line px-3 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-cream transition-colors hover:border-evangile-600"
             >
               <HandHeart className="h-4 w-4 text-accent-400" />
               Faire un don
-            </button>
+            </a>
           </div>
 
           <div className="mt-6 flex flex-wrap items-center gap-2.5">

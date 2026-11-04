@@ -1,9 +1,11 @@
 /* ═══════════════════════════════════════════════════════════════════
    QUESTIONS FRÉQUENTES + RÉASSURANCE
-   Section éditoriale de l'accueil : à gauche les engagements vérifiables
-   de l'église, à droite les questions que se posent réellement les
-   visiteurs. Textes pilotés depuis le back-office (section `faq`).
+   Section éditoriale réutilisée par la page Contact : à gauche les
+   engagements vérifiables de l'église, à droite les questions que se
+   posent réellement les visiteurs. Textes pilotés au back-office.
    ═══════════════════════════════════════════════════════════════════ */
+
+import { ArrowRight } from '../../lib/icons';
 
 export interface FaqItem {
   q: string;
@@ -17,6 +19,7 @@ export function FaqReassurance({
   items,
   reassuranceLabel,
   points,
+  faithLink,
 }: {
   label: string;
   title: string;
@@ -24,6 +27,7 @@ export function FaqReassurance({
   items: FaqItem[];
   reassuranceLabel: string;
   points: string[];
+  faithLink?: { label: string; onClick: () => void };
 }) {
   return (
     <section id="faq" aria-label="Questions fréquentes" className="border-t border-line bg-bg-card py-16 md:py-24">
@@ -52,6 +56,17 @@ export function FaqReassurance({
                   </li>
                 ))}
               </ul>
+
+              {faithLink && (
+                <button
+                  type="button"
+                  onClick={faithLink.onClick}
+                  className="mt-6 inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-evangile-500 transition-colors hover:text-evangile-400"
+                >
+                  {faithLink.label}
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           </div>
 

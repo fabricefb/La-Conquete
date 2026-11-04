@@ -1,197 +1,472 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
 import { UniversalHero } from '../components/UniversalHero';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { MobileNav } from '../components/MobileNav';
-import { IconBox } from '../components/IconBox';
-import { Music, BookOpen, Heart, Users } from '../lib/icons';
-import { PartyPopper, Dumbbell, Gamepad2 } from 'lucide-react';
+import { YouthFacebookSection } from '../components/YouthFacebookSection';
+import { YouthLeadershipSection } from '../components/YouthLeadershipSection';
+import { YouthEmissionSection } from '../components/YouthEmissionSection';
+import { YouthTestimonials } from '../components/YouthTestimonials';
+import { usePageContents } from '../lib/hooks/usePageContents';
+import { getContent } from '../lib/supabase';
+import { CHURCH } from '../lib/church';
+import { YOUTH } from '../lib/youth';
+import {
+  ArrowRight, ArrowUpRight, BookOpen, Calendar, Clock, Heart, MapPin, Megaphone,
+  Phone, Send, Users,
+} from '../lib/icons';
 import type { Page } from '../lib/navigation';
-import { db, buildContentMap, getContent } from '../lib/supabase';
 
-// ─── Fallback Data ──────────────────────────────────────────────
-const FALLBACK_ACTIVITIES = [
-  { Icon: Music, title: 'Louange Jeunesse', desc: 'Un moment de louange dynamique et authentique chaque jeudi.' },
-  { Icon: BookOpen, title: 'Étude biblique', desc: 'Enseignement de la Parole adapté aux réalités des jeunes.' },
-  { Icon: PartyPopper, title: 'Événements spéciaux', desc: 'Concerts, conférences, sorties et journées thématiques.' },
-  { Icon: Dumbbell, title: 'Sport & Bien-être', desc: "Tournois sportifs et activités pour le corps et l'esprit." },
-  { Icon: Gamepad2, title: ' Loisirs & Communauté', desc: 'Moments de détente et de lien fraternel entre jeunes.' },
-  { Icon: Heart, title: 'Impact social', desc: 'Actions caritatives et visites dans la communauté.' },
+interface JeunessePageProps {
+  onNavigate: (page: Page) => void;
+}
+
+const PILLARS = [
+  {
+    Icon: BookOpen,
+    title: 'La Parole',
+    text: "Un enseignement biblique et un partage qui enracinent la foi dans les réalités du quotidien.",
+  },
+  {
+    Icon: Heart,
+    title: 'La prière',
+    text: "Un espace pour porter ensemble les sujets de la jeunesse et grandir dans la présence de Dieu.",
+  },
+  {
+    Icon: Users,
+    title: 'La communion',
+    text: "Des liens fraternels qui font de la Génération Espoir une famille, pas seulement un rendez-vous.",
+  },
 ] as const;
 
-const FALLBACK_PROGRAM = [
-  { date: 'Jeudi 18h00', title: 'Réunion hebdomadaire', desc: 'Louange, enseignement et partage en petits groupes.' },
-  { date: 'Samedi 14h00', title: 'Formation leadership', desc: 'Module de formation pour les jeunes leaders de demain.' },
-  { date: '1er Dimanche', title: 'Culte jeunesse', desc: 'Culte dédié avec une prédication adaptée aux jeunes.' },
-  { date: 'Chaque trimestre', title: 'Conférence spéciale', desc: 'Invitation de speakers et temps fort de communion.' },
-] as const;
-
-const GALLERY = [
-  '/church-photo-1.webp', '/church-photo-2.webp', '/church-photo-3.webp',
-  '/predication-1.webp', '/priere.webp', '/bible.webp',
-] as const;
-
-const FALLBACK_TESTIMONIALS = [
-  { name: 'Grace M.', text: 'Le ministère de la jeunesse m\'a permis de trouver ma place dans l\'église et de grandir dans ma foi.' },
-  { name: 'Joël K.', text: 'Grâce aux formations, j\'ai découvert mon appel et je sers maintenant avec assurance.' },
-] as const;
-
-// ─── Component ─────────────────────────────────────────────────────
-export function JeunessePage({ onNavigate }: { onNavigate: (page: Page) => void }) {
+export function JeunessePage({ onNavigate }: JeunessePageProps) {
   const { colorMode, toggleColorMode } = useDynamicTheme();
-  const [cm, setCm] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
+  const cm = usePageContents('generation-espoir');
+  const facebookUrl = getContent(cm, 'facebook', 'page_url', YOUTH.facebook);
 
-  useEffect(() => {
-    db.getPageContents('jeunesse')
-      .then(contents => setCm(buildContentMap(contents)))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+  const newsItems = [1, 2, 3]
+    .map((index) => ({
+      date: getContent(cm, 'news', `item_${index}_date`, ''),
+      title: getContent(cm, 'news', `item_${index}_title`, ''),
+      text: getContent(cm, 'news', `item_${index}_text`, ''),
+      link: getContent(cm, 'news', `item_${index}_link`, ''),
+    }))
+    .filter((item) => item.title);
+
+  const leader = {
+    photo: getContent(cm, 'team', 'leader_photo', ''),
+    name: getContent(cm, 'team', 'leader_name', ''),
+    role: getContent(cm, 'team', 'leader_role', 'Berger'),
+    bio: getContent(cm, 'team', 'leader_bio', ''),
+  };
+
+  const teamMembers = [1, 2, 3, 4]
+    .map((index) => ({
+      photo: getContent(cm, 'team', `member_${index}_photo`, ''),
+      name: getContent(cm, 'team', `member_${index}_name`, ''),
+      role: getContent(cm, 'team', `member_${index}_role`, ''),
+    }))
+    .filter((member) => member.name || member.photo);
+
+  const testimonials = [1, 2, 3, 4]
+    .map((index) => ({
+      quote: getContent(cm, 'testimonials', `item_${index}_quote`, ''),
+      name: getContent(cm, 'testimonials', `item_${index}_name`, ''),
+      role: getContent(cm, 'testimonials', `item_${index}_role`, ''),
+      photo: getContent(cm, 'testimonials', `item_${index}_photo`, ''),
+    }))
+    .filter((item) => item.quote);
 
   useEffect(() => {
     const obs = new IntersectionObserver(
-      (entries) => entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('in'); }),
+      (entries) => entries.forEach((entry) => {
+        if (entry.isIntersecting) entry.target.classList.add('in');
+      }),
       { threshold: 0.1 },
     );
-    document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
+    document.querySelectorAll('.reveal').forEach((el) => obs.observe(el));
     return () => obs.disconnect();
   }, []);
-
-  if (loading) {
-    return (
-      <div className="bg-bg min-h-screen flex items-center justify-center">
-        <div className="text-muted animate-pulse text-lg">Chargement…</div>
-      </div>
-    );
-  }
-
-  const activities = FALLBACK_ACTIVITIES.map((a, i) => ({
-    ...a,
-    title: getContent(cm, 'activities', `title_${i + 1}`, a.title),
-    desc: getContent(cm, 'activities', `desc_${i + 1}`, a.desc),
-  }));
-
-  const program = FALLBACK_PROGRAM.map((p, i) => ({
-    ...p,
-    title: getContent(cm, 'program', `title_${i + 1}`, p.title),
-    desc: getContent(cm, 'program', `desc_${i + 1}`, p.desc),
-  }));
-
-  const testimonials = FALLBACK_TESTIMONIALS.map((t, i) => ({
-    ...t,
-    name: getContent(cm, 'testimonials', `name_${i + 1}`, t.name),
-    text: getContent(cm, 'testimonials', `text_${i + 1}`, t.text),
-  }));
-
-  const introText = getContent(cm, 'intro', 'text', "Le ministère de la jeunesse rassemble les 15-35 ans de notre église autour de la Parole, de la louange et du service. Nous croyons que les jeunes ne sont pas seulement l'avenir de l'Église — ils en sont le <span className=\"text-accent-400 font-semibold\">présent</span>.");
-
-  const gallery = GALLERY.map((fallback, i) => getContent(cm, 'gallery', `image_${i + 1}`, fallback));
 
   return (
     <div className="bg-bg min-h-screen mobile-bottom-pad">
       <SiteHeader activePage="jeunesse" onNavigate={onNavigate} />
       <MobileNav active="jeunesse" onNavigate={onNavigate} />
 
-      {/* ═══ HERO ═══ */}
-      <UniversalHero pageKey="jeunesse" defaultBadge="Génération Conquête" defaultTitle="Ministère de la Jeunesse" defaultSubtitle="Une génération enflammée pour Dieu, équipée pour transformer sa communauté et son époque." />
+      <UniversalHero
+        pageKey="generation-espoir"
+        defaultBadge="La jeunesse de La Conquête"
+        defaultTitle="Génération Espoir"
+        defaultSubtitle="Une force pour aujourd'hui, l'avenir de l'église."
+        bgImage="/church-photo-3.webp"
+      />
 
-      {/* ═══ QUI SOMMES-NOUS ═══ */}
-      <section className="py-12 md:py-20 lg:py-28 px-4 bg-radial-primary">
-        <div className="mx-auto max-w-4xl text-center">
-          <p className="reveal section-label justify-center">À propos</p>
-          <h2 className="reveal reveal-delay-1 mt-4 font-serif text-3xl font-semibold text-cream sm:text-4xl">Qui sommes-nous ?</h2>
-          <p className="reveal reveal-delay-2 mt-6 text-base leading-relaxed text-muted sm:text-lg" dangerouslySetInnerHTML={{ __html: introText }} />
+      {/* ═══ QUI NOUS SOMMES ═══ */}
+      <section className="px-4 py-16 md:py-24">
+        <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-12 lg:items-start">
+          <div className="reveal lg:col-span-7">
+            <p className="section-label">{getContent(cm, 'intro', 'label', 'Qui nous sommes')}</p>
+            <h2 className="section-title mt-4">
+              {getContent(cm, 'intro', 'title', "Une génération qui porte l'espérance")}
+            </h2>
+            <div className="rule-accent mt-6" />
+            <p className="mt-6 text-[15px] leading-relaxed text-cream/80 sm:text-base">
+              {getContent(
+                cm,
+                'intro',
+                'text',
+                "La Génération Espoir rassemble les jeunes de l'Église La Conquête autour de la Parole, de la prière et de la communion fraternelle. Elle se retrouve chaque samedi pour un culte qui lui est propre, dans la même vision que toute l'église.",
+              )}
+            </p>
+            <p className="mt-4 text-[15px] leading-relaxed text-muted sm:text-base">
+              {getContent(
+                cm,
+                'intro',
+                'text_2',
+                "Les jeunes ne sont pas seulement l'avenir de l'église : ils en sont une force présente, appelée à servir, à témoigner et à porter l'espérance là où ils vivent.",
+              )}
+            </p>
+          </div>
+
+          <aside className="reveal reveal-delay-1 lg:col-span-5">
+            <div className="panel p-6 md:p-8">
+              <p className="section-eyebrow">
+                {getContent(cm, 'intro', 'meeting_label', 'Le rendez-vous')}
+              </p>
+              <p className="mt-3 font-serif text-3xl font-semibold text-cream">
+                {getContent(cm, 'intro', 'meeting_day', YOUTH.meeting.day)}
+              </p>
+              <p className="mt-1 text-lg font-semibold text-evangile-600">
+                {getContent(cm, 'intro', 'meeting_time', YOUTH.meeting.time)}
+              </p>
+              <p className="mt-2 text-sm text-muted">
+                {getContent(
+                  cm,
+                  'intro',
+                  'meeting_name',
+                  `${YOUTH.meeting.label} — ${YOUTH.name}`,
+                )}
+              </p>
+              <p className="mt-6 flex items-start gap-2 border-t border-line pt-5 text-sm text-muted">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-evangile-600" />
+                <span>
+                  {CHURCH.address.street}, {CHURCH.address.landmark}
+                  <br />
+                  {CHURCH.address.city}, {CHURCH.address.country}
+                </span>
+              </p>
+              <button
+                onClick={() => onNavigate('contact')}
+                className="btn-primary mt-6 w-full justify-center"
+              >
+                {getContent(cm, 'intro', 'cta_text', 'Rejoindre la Génération Espoir')}
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </aside>
         </div>
       </section>
 
-      {/* ═══ ACTIVITÉS ═══ */}
-      <section className="py-12 md:py-20 lg:py-28 px-4">
+      {/* ═══ CE QUI NOUS RASSEMBLE ═══ */}
+      <section className="px-4 pb-16 md:pb-24">
         <div className="mx-auto max-w-6xl">
-          <p className="reveal section-label mb-3 text-center">Ce que nous faisons</p>
-          <h2 className="reveal reveal-delay-1 mb-12 text-center font-serif text-3xl font-semibold text-cream sm:text-4xl">Nos Activités</h2>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {activities.map((a, i) => (
-              <div key={a.title} className={`reveal reveal-delay-${(i % 4) + 1} glass-card card-parallax rounded-2xl p-6 transition-all duration-300`}>
-                <IconBox pageKey="jeunesse" elementId={`activity-icon-${i}`} className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent-400/10 text-accent-400">
-                  <a.Icon className="h-6 w-6" />
-                </IconBox>
-                <h3 className="font-serif text-xl font-semibold text-cream">{a.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{a.desc}</p>
-              </div>
+          <div className="reveal">
+            <p className="section-label">{getContent(cm, 'pillars', 'label', 'Ce qui nous rassemble')}</p>
+            <h2 className="section-title mt-4">
+              {getContent(cm, 'pillars', 'title', 'Notre socle commun')}
+            </h2>
+            <div className="rule-accent mt-6" />
+          </div>
+
+          <div className="mt-10 grid gap-px border border-line bg-line sm:grid-cols-3">
+            {PILLARS.map((pillar, i) => (
+              <article
+                key={pillar.title}
+                className={`reveal reveal-delay-${i + 1} bg-bg-card p-6 md:p-8`}
+              >
+                <span className="inline-flex h-11 w-11 items-center justify-center border border-line text-evangile-600">
+                  <pillar.Icon className="h-5 w-5" />
+                </span>
+                <h3 className="card-title mt-5">
+                  {getContent(cm, 'pillars', `pillar_${i + 1}_title`, pillar.title)}
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-muted">
+                  {getContent(cm, 'pillars', `pillar_${i + 1}_text`, pillar.text)}
+                </p>
+              </article>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ═══ PROGRAMME MENSUEL ═══ */}
-      <section className="py-12 md:py-20 lg:py-28 px-4 bg-radial-ember">
-        <div className="mx-auto max-w-3xl">
-          <p className="reveal section-label mb-3 text-center">Calendrier</p>
-          <h2 className="reveal reveal-delay-1 mb-10 text-center font-serif text-3xl font-semibold text-cream sm:text-4xl">Programme</h2>
-          <div className="space-y-4">
-            {program.map((p, i) => (
-              <div key={p.title} className={`reveal reveal-delay-${(i % 4) + 1} glass-card rounded-2xl p-5 flex items-start gap-4 transition-all duration-300 hover:scale-[1.01]`}>
-                <div className="flex-shrink-0 rounded-xl bg-accent-400/10 px-3 py-1.5 text-center">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-accent-400">{p.date}</p>
-                </div>
-                <div>
-                  <h3 className="font-semibold text-cream">{p.title}</h3>
-                  <p className="mt-1 text-sm text-muted">{p.desc}</p>
-                </div>
+      {/* ═══ LE RENDEZ-VOUS ═══ */}
+      <section className="border-y border-line bg-bg-card px-4 py-16 md:py-24">
+        <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-12 lg:items-stretch">
+          <figure className="reveal lg:col-span-5">
+            <img
+              src={getContent(cm, 'meeting', 'image', '/church-photo-1.webp')}
+              alt=""
+              aria-hidden="true"
+              width={1080}
+              height={1350}
+              loading="lazy"
+              decoding="async"
+              className="photo-claro aspect-[4/5] w-full object-cover lg:h-full"
+            />
+          </figure>
+
+          <div className="reveal reveal-delay-1 flex flex-col lg:col-span-7">
+            <p className="section-label">{getContent(cm, 'meeting', 'label', 'Le culte de la jeunesse')}</p>
+            <h2 className="section-title mt-4">
+              {getContent(cm, 'meeting', 'title', `Chaque ${YOUTH.meeting.day.toLowerCase()}, la jeunesse se rassemble`)}
+            </h2>
+            <div className="rule-accent mt-6" />
+            <p className="mt-6 max-w-2xl text-[15px] leading-relaxed text-cream/80 sm:text-base">
+              {getContent(
+                cm,
+                'meeting',
+                'text',
+                "Louange, prière et enseignement : la Génération Espoir se retrouve chaque samedi de 14h30 à 17h00 pour vivre un culte adapté à sa génération, à l'adresse de l'église. L'entrée est libre.",
+              )}
+            </p>
+
+            <dl className="mt-8 grid grid-cols-1 gap-px border border-line bg-line sm:grid-cols-2">
+              <div className="bg-bg p-4">
+                <dt className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">
+                  <Calendar className="h-3.5 w-3.5 text-evangile-600" /> Jour
+                </dt>
+                <dd className="mt-1 text-sm font-semibold text-cream">
+                  {getContent(cm, 'meeting', 'day', YOUTH.meeting.day)}
+                </dd>
               </div>
-            ))}
+              <div className="bg-bg p-4">
+                <dt className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">
+                  <Clock className="h-3.5 w-3.5 text-evangile-600" /> Horaire
+                </dt>
+                <dd className="mt-1 text-sm font-semibold text-cream">
+                  {getContent(cm, 'meeting', 'time', YOUTH.meeting.time)}
+                </dd>
+              </div>
+              <div className="bg-bg p-4">
+                <dt className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">
+                  <Users className="h-3.5 w-3.5 text-evangile-600" /> Rendez-vous
+                </dt>
+                <dd className="mt-1 text-sm font-semibold text-cream">
+                  {getContent(cm, 'meeting', 'name', YOUTH.meeting.label)}
+                </dd>
+              </div>
+              <div className="bg-bg p-4">
+                <dt className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">
+                  <MapPin className="h-3.5 w-3.5 text-evangile-600" /> Lieu
+                </dt>
+                <dd className="mt-1 text-sm font-semibold text-cream">
+                  {CHURCH.address.street}, {CHURCH.address.landmark}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-8 flex flex-wrap gap-3 border-t border-line pt-6">
+              <button onClick={() => onNavigate('activities')} className="btn-primary">
+                {getContent(cm, 'meeting', 'cta_primary', 'Voir tous les cultes')}
+                <ArrowRight className="h-4 w-4" />
+              </button>
+              <button onClick={() => onNavigate('contact')} className="btn-ghost">
+                {getContent(cm, 'meeting', 'cta_secondary', 'Nous écrire')}
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* ═══ GALERIE ═══ */}
-      <section className="py-12 md:py-20 lg:py-28 px-4">
+      {/* ═══ ACTUALITÉS & COMMUNICATIONS ═══ */}
+      <section className="px-4 py-16 md:py-24">
         <div className="mx-auto max-w-6xl">
-          <p className="reveal section-label mb-3 text-center">En images</p>
-          <h2 className="reveal reveal-delay-1 mb-10 text-center font-serif text-3xl font-semibold text-cream sm:text-4xl">Galerie Photos</h2>
-          <div className="grid gap-4 grid-cols-2 lg:grid-cols-3">
-            {gallery.map((src, i) => (
-              <div key={src} className={`reveal reveal-delay-${(i % 4) + 1} overflow-hidden rounded-2xl`}>
-                <img src={src} alt={`Jeunesse ${i + 1}`} className="h-40 sm:h-52 w-full object-cover transition-transform duration-500 hover:scale-110" />
-              </div>
-            ))}
+          <div className="flex flex-wrap items-end justify-between gap-6">
+            <div className="reveal max-w-2xl">
+              <p className="section-label">
+                {getContent(cm, 'news', 'label', 'Actualités & communications')}
+              </p>
+              <h2 className="section-title mt-4">
+                {getContent(cm, 'news', 'title', 'La vie de la Génération Espoir')}
+              </h2>
+              <div className="rule-accent mt-6" />
+              <p className="mt-4 text-sm leading-relaxed text-muted sm:text-base">
+                {getContent(
+                  cm,
+                  'news',
+                  'text',
+                  "Les annonces, activités et communications de la jeunesse sont publiées ici.",
+                )}
+              </p>
+            </div>
+            <a
+              href={facebookUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-ghost reveal reveal-delay-1"
+            >
+              Suivre les annonces <ArrowUpRight className="h-3.5 w-3.5" />
+            </a>
           </div>
+
+          {newsItems.length > 0 ? (
+            <div className="mt-10 grid gap-px border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
+              {newsItems.map((item, i) => (
+                <article
+                  key={`${item.title}-${i}`}
+                  className={`reveal reveal-delay-${i + 1} flex h-full flex-col bg-bg-card p-6 md:p-7`}
+                >
+                  <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-evangile-600">
+                    <Megaphone className="h-3.5 w-3.5" />
+                    {item.date || 'Annonce'}
+                  </div>
+                  <h3 className="card-title mt-3">{item.title}</h3>
+                  {item.text ? (
+                    <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-muted">
+                      {item.text}
+                    </p>
+                  ) : null}
+                  {item.link ? (
+                    <a
+                      href={item.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-link mt-auto pt-5"
+                    >
+                      En savoir plus <ArrowUpRight className="h-4 w-4" />
+                    </a>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="panel reveal mt-10 p-6 md:p-8">
+              <span className="inline-flex h-11 w-11 items-center justify-center border border-line text-evangile-600">
+                <Megaphone className="h-5 w-5" />
+              </span>
+              <p className="mt-5 max-w-2xl text-sm leading-relaxed text-muted">
+                Aucune annonce n'est publiée pour le moment. Les activités et communications de la
+                jeunesse paraîtront ici ; en attendant, retrouvez-les sur la page Facebook
+                officielle.
+              </p>
+              <a
+                href={facebookUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-link mt-5"
+              >
+                Ouvrir la page Facebook <ArrowUpRight className="h-4 w-4" />
+              </a>
+            </div>
+          )}
         </div>
       </section>
+
+      {/* ═══ UN JEUNE CONQUÉRANT PARLE ═══ */}
+      <YouthEmissionSection
+        label={getContent(cm, 'emission', 'label', 'L’émission de la jeunesse')}
+        title={getContent(cm, 'emission', 'title', 'Un jeune conquérant parle')}
+        intro={getContent(
+          cm,
+          'emission',
+          'intro',
+          "Une émission de 15 minutes portée par un jeune de La Conquête, relayée sur Facebook.",
+        )}
+        poster={getContent(cm, 'emission', 'poster', '')}
+        episodeLabel={getContent(cm, 'emission', 'episode_label', 'Sujet de l’émission')}
+        subject={getContent(cm, 'emission', 'subject', '')}
+        description={getContent(cm, 'emission', 'description', '')}
+        format={getContent(cm, 'emission', 'format', '15 minutes')}
+        channel={getContent(cm, 'emission', 'channel', 'Facebook')}
+        link={getContent(cm, 'emission', 'link', facebookUrl)}
+        linkLabel={getContent(cm, 'emission', 'link_label', 'Voir l’émission sur Facebook')}
+        placeholder={getContent(
+          cm,
+          'emission',
+          'placeholder',
+          "Le sujet et la description de la prochaine émission seront publiés ici.",
+        )}
+        posterPlaceholder={getContent(
+          cm,
+          'emission',
+          'poster_placeholder',
+          "L’affiche de l’émission sera publiée ici.",
+        )}
+      />
+
+      {/* ═══ ÉQUIPE DIRIGEANTE ═══ */}
+      <YouthLeadershipSection
+        label={getContent(cm, 'team', 'label', 'Équipe dirigeante')}
+        title={getContent(cm, 'team', 'title', 'Ceux qui portent la jeunesse')}
+        intro={getContent(
+          cm,
+          'team',
+          'text',
+          "Le berger de la Génération Espoir et son équipe accompagnent les jeunes de La Conquête dans la Parole, la prière et le service.",
+        )}
+        leader={leader}
+        members={teamMembers}
+        onContact={() => onNavigate('contact')}
+      />
 
       {/* ═══ TÉMOIGNAGES ═══ */}
-      <section className="py-12 md:py-20 lg:py-28 px-4 bg-radial-primary">
-        <div className="mx-auto max-w-4xl">
-          <p className="reveal section-label mb-3 text-center">Ils témoignent</p>
-          <h2 className="reveal reveal-delay-1 mb-10 text-center font-serif text-3xl font-semibold text-cream sm:text-4xl">Témoignages</h2>
-          <div className="grid gap-6 sm:grid-cols-2">
-            {testimonials.map((t, i) => (
-              <div key={t.name} className={`reveal reveal-delay-${i + 1} glass-card rounded-2xl p-6`}>
-                <div className="mb-3 flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-400/10 text-accent-400 font-bold text-sm">
-                    {t.name.charAt(0)}
-                  </div>
-                  <p className="font-semibold text-cream">{t.name}</p>
-                </div>
-                <p className="text-sm leading-relaxed text-muted italic">« {t.text} »</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      <YouthTestimonials
+        label={getContent(cm, 'testimonials', 'label', 'Témoignages')}
+        title={getContent(cm, 'testimonials', 'title', 'Ce que Dieu fait parmi les jeunes')}
+        intro={getContent(
+          cm,
+          'testimonials',
+          'intro',
+          "Des jeunes de la Génération Espoir racontent ce que Dieu a fait dans leur vie.",
+        )}
+        items={testimonials}
+        emptyText={getContent(
+          cm,
+          'testimonials',
+          'empty_text',
+          "Les témoignages des jeunes de la Génération Espoir seront publiés ici.",
+        )}
+      />
+
+      {/* ═══ FACEBOOK ═══ */}
+      <YouthFacebookSection
+        label={getContent(cm, 'facebook', 'label', 'Sur Facebook · Page officielle')}
+        title={getContent(cm, 'facebook', 'title', 'La Génération Espoir en ligne')}
+        intro={getContent(
+          cm,
+          'facebook',
+          'text',
+          "Les publications de la page officielle de la Génération Espoir : informations, photos et temps forts de la jeunesse de La Conquête.",
+        )}
+        pageUrl={facebookUrl}
+      />
 
       {/* ═══ CTA ═══ */}
-      <section className="py-12 md:py-20 px-4">
-        <div className="reveal mx-auto max-w-2xl text-center">
-          <p className="section-label mb-4">Rejoins-nous</p>
-          <p className="mb-8 text-cream/70">
-            Tu as entre 15 et 35 ans ? Tu cherches une communauté où grandir et servir ? Viens nous rencontrer !
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <Users className="h-5 w-5 text-accent-400" />
-            <button onClick={() => onNavigate('contact')} className="btn-primary">Rejoindre la jeunesse</button>
+      <section className="px-4 py-16 md:py-24">
+        <div className="reveal mx-auto flex max-w-4xl flex-col items-start gap-8 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="section-eyebrow">{getContent(cm, 'cta', 'eyebrow', 'Nous rejoindre')}</p>
+            <h2 className="section-title mt-4 text-[clamp(1.8rem,3.4vw,2.5rem)]">
+              {getContent(cm, 'cta', 'title', 'Venez grandir avec nous')}
+            </h2>
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-muted">
+              {getContent(
+                cm,
+                'cta',
+                'text',
+                "La Génération Espoir se retrouve chaque samedi à La Conquête. Écrivez-nous : nous vous accueillons.",
+              )}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button onClick={() => onNavigate('contact')} className="btn-primary">
+              {getContent(cm, 'cta', 'primary_text', 'Nous écrire')}
+              <Send className="h-4 w-4" />
+            </button>
+            <a href={CHURCH.phone.href} className="btn-ghost">
+              <Phone className="h-4 w-4" /> {CHURCH.phone.display}
+            </a>
           </div>
         </div>
       </section>

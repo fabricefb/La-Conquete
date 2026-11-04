@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Save, Quote, Shuffle, ListOrdered, ImagePlus, Trash2 } from '../../../lib/icons';
+import { Save, Quote, Shuffle, ListOrdered, ImagePlus, Trash2, Layers, RefreshCw } from '../../../lib/icons';
 import { db } from '../../../lib/supabase';
 import { useToast } from '../../../contexts/ToastContext';
 import { VerseCardVisual } from '../../VerseDayCard';
@@ -11,6 +11,64 @@ import {
 } from '../../../lib/verseDay';
 
 const OVERLAY_PRESETS = ['#070932', '#0b1e3a', '#000000', '#1a0533', '#3a0d0d', '#0d3325'];
+
+type NumberKey = {
+  [K in keyof VerseDayConfig]: VerseDayConfig[K] extends number ? K : never
+}[keyof VerseDayConfig];
+
+interface LayerControl {
+  id: string;
+  label: string;
+  hint: string;
+  x: NumberKey;
+  y: NumberKey;
+  scale: NumberKey;
+  xLabel: string;
+  yLabel: string;
+  scaleLabel: string;
+  rangeX: [number, number];
+  rangeY: [number, number];
+  rangeScale: [number, number];
+}
+
+const LAYER_CONTROLS: LayerControl[] = [
+  {
+    id: 'bg', label: 'Photo', hint: 'Cadrage et zoom du fond importé ou fourni.',
+    x: 'bg_x', y: 'bg_y', scale: 'bg_scale',
+    xLabel: 'Cadrage horizontal', yLabel: 'Cadrage vertical', scaleLabel: 'Zoom',
+    rangeX: [-30, 30], rangeY: [-30, 30], rangeScale: [100, 220],
+  },
+  {
+    id: 'text', label: 'Texte', hint: 'Déplace et agrandis le verset, la référence et le commentaire.',
+    x: 'text_x', y: 'text_y', scale: 'text_scale',
+    xLabel: 'Décalage horizontal', yLabel: 'Décalage vertical', scaleLabel: 'Échelle du texte',
+    rangeX: [-25, 25], rangeY: [-25, 25], rangeScale: [70, 130],
+  },
+  {
+    id: 'ornament', label: 'Ornement', hint: 'Positionne le PNG importé et soude-le au fond avec le fondu.',
+    x: 'ornament_x', y: 'ornament_y', scale: 'ornament_scale',
+    xLabel: 'Décalage horizontal', yLabel: 'Décalage vertical', scaleLabel: 'Échelle de l’ornement',
+    rangeX: [-50, 50], rangeY: [-50, 50], rangeScale: [40, 200],
+  },
+  {
+    id: 'logo', label: 'Logo', hint: 'Position et taille du logo de l’église.',
+    x: 'logo_x', y: 'logo_y', scale: 'logo_scale',
+    xLabel: 'Décalage horizontal', yLabel: 'Décalage vertical', scaleLabel: 'Échelle du logo',
+    rangeX: [-40, 40], rangeY: [-30, 30], rangeScale: [50, 180],
+  },
+  {
+    id: 'ribbon', label: 'Bandeau', hint: 'Position et taille du bandeau « Verset du jour ».',
+    x: 'ribbon_x', y: 'ribbon_y', scale: 'ribbon_scale',
+    xLabel: 'Décalage horizontal', yLabel: 'Décalage vertical', scaleLabel: 'Échelle du bandeau',
+    rangeX: [-30, 30], rangeY: [-30, 30], rangeScale: [70, 130],
+  },
+  {
+    id: 'signature', label: 'Signature', hint: 'Position et taille de la signature sous le verset.',
+    x: 'signature_x', y: 'signature_y', scale: 'signature_scale',
+    xLabel: 'Décalage horizontal', yLabel: 'Décalage vertical', scaleLabel: 'Échelle de la signature',
+    rangeX: [-30, 30], rangeY: [-30, 30], rangeScale: [70, 160],
+  },
+];
 
 /* Redimensionne côté navigateur : le fond importé voyage dans le réglage
    (data URL), donc il doit rester léger — et ça marche en mode local. */
@@ -67,6 +125,7 @@ export function VerseDayTab() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<DailyVerse | null>(null);
+  const [activeLayer, setActiveLayer] = useState('bg');
   const fileRef = useRef<HTMLInputElement>(null);
   const ornamentRef = useRef<HTMLInputElement>(null);
 
@@ -93,6 +152,22 @@ export function VerseDayTab() {
   const update = <K extends keyof VerseDayConfig>(key: K, value: VerseDayConfig[K]) => {
     setConfig((prev) => ({ ...prev, [key]: value }));
   };
+
+  const updateNumber = (key: NumberKey, value: number) => {
+    setConfig((prev) => ({ ...prev, [key]: value } as VerseDayConfig));
+  };
+
+  const layer = LAYER_CONTROLS.find((item) => item.id === activeLayer) ?? LAYER_CONTROLS[0];
+
+  function resetLayer() {
+    setConfig((prev) => ({
+      ...prev,
+      [layer.x]: DEFAULT_VERSE_CONFIG[layer.x],
+      [layer.y]: DEFAULT_VERSE_CONFIG[layer.y],
+      [layer.scale]: DEFAULT_VERSE_CONFIG[layer.scale],
+      ...(layer.id === 'ornament' ? { ornament_fade: DEFAULT_VERSE_CONFIG.ornament_fade } : {}),
+    } as VerseDayConfig));
+  }
 
   const selectedBook = findBook(config.book);
   const maxChapter = selectedBook?.chapters.length ?? 1;
@@ -377,6 +452,92 @@ export function VerseDayTab() {
                 className="w-full accent-[rgb(var(--accent-red-rgb))]"
               />
             </div>
+          </div>
+
+          {/* Composition des calques */}
+          <div className="glass rounded-2xl p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <Layers className="h-4 w-4 text-accent-500" />
+              <h3 className="text-sm font-semibold uppercase tracking-[0.16em] text-cream">
+                Composition des calques
+              </h3>
+            </div>
+            <p className="text-[11px] leading-relaxed text-muted">
+              Déplace et redimensionne chaque élément comme sur une affiche.
+              Les réglages s’appliquent à l’aperçu et à l’image partagée.
+            </p>
+
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+              {LAYER_CONTROLS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveLayer(item.id)}
+                  className={`px-2 py-2 text-[10px] font-semibold uppercase tracking-[0.1em] transition-colors ${
+                    item.id === layer.id
+                      ? 'border border-accent-400/60 bg-accent-400/10 text-cream'
+                      : 'border border-line bg-white/[0.03] text-muted hover:text-cream'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <p className="text-[11px] text-muted">{layer.hint}</p>
+
+            <div className="space-y-4 border-t border-line pt-4">
+              {[
+                { label: layer.xLabel, key: layer.x, min: layer.rangeX[0], max: layer.rangeX[1] },
+                { label: layer.yLabel, key: layer.y, min: layer.rangeY[0], max: layer.rangeY[1] },
+                { label: layer.scaleLabel, key: layer.scale, min: layer.rangeScale[0], max: layer.rangeScale[1] },
+              ].map((control) => (
+                <label key={control.key} className="block">
+                  <span className="flex items-center justify-between text-xs font-medium text-muted">
+                    {control.label}
+                    <span className="text-cream">{config[control.key]}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={control.min}
+                    max={control.max}
+                    value={config[control.key]}
+                    onChange={(e) => updateNumber(control.key, Number(e.target.value))}
+                    className="mt-2 w-full accent-[rgb(var(--accent-red-rgb))]"
+                  />
+                </label>
+              ))}
+
+              {layer.id === 'ornament' && (
+                <label className="block border-t border-line pt-4">
+                  <span className="flex items-center justify-between text-xs font-medium text-muted">
+                    Fondu linéaire du bas vers le haut
+                    <span className="text-cream">{config.ornament_fade}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={config.ornament_fade}
+                    onChange={(e) => updateNumber('ornament_fade', Number(e.target.value))}
+                    className="mt-2 w-full accent-[rgb(var(--accent-red-rgb))]"
+                  />
+                  <span className="mt-1.5 block text-[10px] leading-relaxed text-muted">
+                    Le bas du PNG devient transparent et se fond dans la photo.
+                    Utile pour un aiguillage, une arabesque ou un filigrane.
+                  </span>
+                </label>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={resetLayer}
+              className="btn-ghost inline-flex items-center gap-2 px-3 py-2 text-[10px] uppercase tracking-[0.12em]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Réinitialiser ce calque
+            </button>
           </div>
 
           {/* Police & couleurs */}

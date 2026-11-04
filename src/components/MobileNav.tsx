@@ -7,6 +7,8 @@ interface MobileNavProps { onNavigate: (page: Page) => void; active: Page; }
 const ACTIVE_ALIAS: Partial<Record<Page, Page>> = {
   predications: 'media',
   blog: 'media',
+  emissions: 'media',
+  doctrine: 'home',
   about: 'home',
   activities: 'home',
   ministeres: 'home',
@@ -16,6 +18,9 @@ const ACTIVE_ALIAS: Partial<Record<Page, Page>> = {
   connexion: 'home',
   annonces: 'home',
   communiques: 'home',
+  verset: 'home',
+  evangelisation: 'home',
+  jeunesse: 'home',
   admin: 'dashboard',
   pastoral: 'dashboard',
   communication: 'dashboard',

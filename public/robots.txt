@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+
+# Espaces internes : jamais destinés à l'indexation.
+Disallow: /bo
+Disallow: /dashboard
+
+Sitemap: https://la-conquete-eec.pages.dev/sitemap.xml

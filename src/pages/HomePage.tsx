@@ -23,7 +23,6 @@ import { RecentTeachings } from '../components/home/RecentTeachings';
 import { NextSteps } from '../components/home/NextSteps';
 import { FirstVisit } from '../components/home/FirstVisit';
 import { PrayerTestimony } from '../components/home/PrayerTestimony';
-import { FaqReassurance, type FaqItem } from '../components/home/FaqReassurance';
 import { QuickActions } from '../components/home/QuickActions';
 import { ServiceCountdown } from '../components/home/ServiceCountdown';
 import { HeroSlider } from '../components/HeroSlider';
@@ -221,6 +220,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
   const [builderConfig, setBuilderConfig] = useState<Record<string, { visible: boolean; config: Record<string, unknown> }>>({});
   const [sectionColors, setSectionColors] = useState<SectionColorMap>({});
   const [activityCards, setActivityCards] = useState<ActivityCard[]>([]);
+  const [hasYouthCardRow, setHasYouthCardRow] = useState(false);
   const [specialService, setSpecialService] = useState<UpcomingSpecial | null>(null);
 
   const articles = useArticles();
@@ -247,7 +247,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
             supabase.from('site_settings').select('value').eq('key', 'builder_config_home').maybeSingle(),
             supabase.from('site_settings').select('value').eq('key', 'section_colors_home').maybeSingle(),
             db.getEvents().catch(() => []),
-            supabase.from('activity_cards').select('*').eq('is_active', true).order('sort_order'),
+            supabase.from('activity_cards').select('*').order('sort_order'),
           ]),
           new Promise<never>((_, reject) => {
             window.setTimeout(() => reject(new Error('Supabase timeout')), 6000);
@@ -298,20 +298,20 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
         // Map DB columns (card_key, stat_label, target_page) to interface fields
         const CARD_KEY_TO_ICON: Record<string, string> = {
           predications: 'radio', events: 'calendar', ministries: 'users',
-          medias: 'monitor_play', actualites: 'newspaper',
+          medias: 'monitor_play', actualites: 'newspaper', jeunesse: 'flame',
         };
-        setActivityCards(
-          (activityCardsData?.data || []).map((row: any) => ({
-            id: row.id,
-            title: row.title || '',
-            description: row.stat_label || '',
-            icon_name: CARD_KEY_TO_ICON[row.card_key] || 'eye',
-            image_url: row.image_url || '',
-            link: row.target_page || 'activities',
-            sort_order: row.sort_order ?? 0,
-            is_active: row.is_active ?? true,
-          })) as ActivityCard[],
-        );
+        const mappedCards = (activityCardsData?.data || []).map((row: any) => ({
+          id: row.id,
+          title: row.title || '',
+          description: row.stat_label || '',
+          icon_name: CARD_KEY_TO_ICON[row.card_key] || 'eye',
+          image_url: row.image_url || '',
+          link: row.target_page || 'activities',
+          sort_order: row.sort_order ?? 0,
+          is_active: row.is_active ?? true,
+        })) as ActivityCard[];
+        setHasYouthCardRow(mappedCards.some((card) => card.link === 'jeunesse'));
+        setActivityCards(mappedCards.filter((card) => card.is_active));
       } catch (err) {
         console.warn('[HomePage] data fetch failed:', err);
         if (!cancelled) setPastors(FALLBACK_PASTORS);
@@ -376,14 +376,23 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
   };
 
   // Fallback cards if Supabase returns nothing
+  const youthCard: ActivityCard = {
+    id: 'fb-6', title: 'Jeunesse', description: 'Génération Espoir', icon_name: 'flame',
+    image_url: '/church-photo-3.webp', link: 'jeunesse', sort_order: 6, is_active: true,
+  };
+
   const fallbackCards: ActivityCard[] = [
     { id: 'fb-1', title: 'Prédications', description: 'Messages récents', icon_name: 'radio', image_url: DEFAULT_SERMON_IMG, link: 'predications', sort_order: 1, is_active: true },
     { id: 'fb-2', title: 'Événements', description: "L'agenda", icon_name: 'calendar', image_url: DEFAULT_EVENT_IMG, link: 'events', sort_order: 2, is_active: true },
     { id: 'fb-3', title: 'Ministères', description: 'Les départements', icon_name: 'users', image_url: DEFAULT_MINISTRY_IMG, link: 'ministeres', sort_order: 3, is_active: true },
     { id: 'fb-4', title: 'Médias', description: 'Vidéos & podcasts', icon_name: 'monitor_play', image_url: DEFAULT_MEDIA_IMG, link: 'media', sort_order: 4, is_active: true },
     { id: 'fb-5', title: 'Actualités', description: 'Dernières nouvelles', icon_name: 'newspaper', image_url: DEFAULT_NEWS_IMG, link: 'blog', sort_order: 5, is_active: true },
+    youthCard,
   ];
-  const displayCards = activityCards.length > 0 ? activityCards : fallbackCards;
+  // Tant que la base ne contient que les cinq portes historiques, la jeunesse reste affichée.
+  const displayCards = activityCards.length > 0
+    ? (hasYouthCardRow ? activityCards : [...activityCards, youthCard])
+    : fallbackCards;
 
   // Helper: check if a section is visible via builder config (default: visible)
   const isSectionVisible = (sectionId: string): boolean => {
@@ -602,56 +611,6 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
   const newsTitle = getContent(cm, 'news', 'title', "La vie de l'église");
   const newsSubtitle = getContent(cm, 'news', 'subtitle', 'Enseignements, annonces et nouvelles de nos extensions — ce qui fait vivre la communauté.');
 
-  // FAQ + réassurance
-  const faqLabel = getContent(cm, 'faq', 'label', 'Avant de venir');
-  const faqTitle = getContent(cm, 'faq', 'title', 'Questions fréquentes');
-  const faqIntro = getContent(
-    cm,
-    'faq',
-    'intro',
-    "Les réponses aux questions qu'on nous pose le plus souvent, sans détour.",
-  );
-  const faqDefaults: FaqItem[] = [
-    {
-      q: "Faut-il être membre pour venir au culte ?",
-      a: "Non. Le culte du dimanche est ouvert à tous, croyant ou simplement curieux. Vous pouvez venir seul ou en famille, et personne ne vous demandera de prendre la parole.",
-    },
-    {
-      q: 'Comment se déroule un culte ?',
-      a: "Le culte principal a lieu le dimanche de 8h00 à 10h30 : louange, prière et enseignement biblique. En semaine, l'église se retrouve le mercredi de 16h30 à 18h30, le vendredi de 16h00 à 18h30 et le samedi de 14h30 à 17h00 pour Génération Espoir.",
-    },
-    {
-      q: "Où se trouve l'église ?",
-      a: `Au ${CHURCH.address.street}, ${CHURCH.address.landmark}, à ${CHURCH.address.city}. L'itinéraire Google Maps est disponible sur la page Contact, et le numéro officiel est le ${CHURCH.phone.display}.`,
-    },
-    {
-      q: 'Comment demander une prière ou servir dans un département ?',
-      a: "Le formulaire de requête de prière est en ligne : votre demande est transmise à l'équipe pastorale. Pour servir, créez votre compte puis choisissez votre département depuis votre tableau de bord. Média & Communication, Évangélisation et Protocole sont ouverts ; les autres le seront au fur et à mesure.",
-    },
-    {
-      q: "Comment soutenir l'église ?",
-      a: "Les dîmes et offrandes passent uniquement par les comptes officiels publiés sur le site : Mobile Money et comptes Equity BCDC. Aucun autre numéro ne doit être utilisé.",
-    },
-  ];
-  const faqItems = faqDefaults
-    .map((item, i) => ({
-      q: getContent(cm, 'faq', `q${i + 1}`, item.q).trim(),
-      a: getContent(cm, 'faq', `a${i + 1}`, item.a).trim(),
-    }))
-    .filter((item) => item.q && item.a);
-  const reassuranceLabel = getContent(cm, 'faq', 'reassurance_label', 'Nos engagements');
-  const reassurancePointDefaults = [
-    'Église établie depuis 2004 à Lubumbashi.',
-    'Bureau pastoral identifié et joignable.',
-    'Coordonnées officielles uniques : adresse, téléphone, e-mail.',
-    'Programme hebdomadaire publié et tenu à jour.',
-    'Demandes de prière transmises à l’équipe pastorale.',
-    'Comptes de dîmes et offrandes officiels affichés.',
-  ];
-  const reassurancePoints = reassurancePointDefaults
-    .map((point, i) => getContent(cm, 'faq', `point_${i + 1}`, point).trim())
-    .filter(Boolean);
-
   // CTA map section
   const ctaTitle = getContent(cm, 'cta_map', 'title', 'Rejoignez notre famille');
   const ctaText = getContent(cm, 'cta_map', 'text', "Venez tel que vous êtes. Le culte principal a lieu le dimanche de 8h00 à 10h30, au 520, avenue N'Djamena, coin Mama Yemo. Une question, une requête de prière, l'envie de servir : l'équipe pastorale vous répond.");
@@ -663,7 +622,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
     cm,
     'explore',
     'subtitle',
-    "Cinq portes d'entrée dans la vie de l'église : prédications, rendez-vous, ministères, médias et actualités.",
+    "Six portes d'entrée dans la vie de l'église : prédications, rendez-vous, ministères, médias, actualités et jeunesse.",
   );
 
   // Testimonials section
@@ -693,7 +652,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
           slides={heroSlides}
           watermark="Conquête"
           onNavigate={(page) => onNavigate(page as Page)}
-          autoPlayMs={9000}
+          autoPlayMs={8000}
           renderExtra={(index) =>
             index === 0 ? <ServiceCountdown special={specialService} /> : null
           }
@@ -759,7 +718,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
                 {/* Colonne portrait — PNG détouré posé nu, sans cadre */}
                 <div className="pastor-drift pastor-drift-right pastor-visual relative mx-auto w-full max-w-[430px] lg:mx-0">
                   <div aria-hidden="true" className="pastor-portrait-glow" />
-                  <div className="relative z-10 flex min-h-[320px] items-end justify-center sm:min-h-[420px] lg:min-h-[500px]">
+                  <div className="pastor-visual-stage relative z-10 flex min-h-[320px] items-end justify-center sm:min-h-[420px] lg:min-h-[500px]">
                     {pastorPortrait && portraitUsesCutout && (
                       <div className="pastor-portrait-cutout-wrap">
                         <img
@@ -790,6 +749,18 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
                       </div>
                     )}
                   </div>
+
+                  {/* Identité intégrée au panneau portrait — mobile uniquement */}
+                  {pastorPortrait && (
+                    <div className="pastor-mobile-id">
+                      <span aria-hidden="true" className="pastor-mobile-rule" />
+                      <p className="pastor-mobile-name" style={{ fontFamily: pastorNameFontStack }}>
+                        {pastorName}
+                      </p>
+                      <p className="pastor-mobile-role">{pastorRole}</p>
+                      <p className="pastor-mobile-church">{pastorChurchLine}</p>
+                    </div>
+                  )}
                 </div>
 
                 {/* Colonne texte — mot fantôme, motif discret, lettre pastorale */}
@@ -861,7 +832,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
                       }}
                     >
                       <p
-                        className="text-cream"
+                        className="pastor-desktop-id text-cream"
                         style={{
                           fontFamily: pastorNameFontStack,
                           fontSize: 'clamp(2rem, 3.4vw, 2.7rem)',
@@ -870,7 +841,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
                       >
                         {pastorName}
                       </p>
-                      <p className="person-role mt-1">{pastorRole}</p>
+                      <p className="pastor-desktop-id person-role mt-1">{pastorRole}</p>
                       {pastorSignature && (
                         <img
                           src={pastorSignature}
@@ -888,7 +859,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
                           loading="lazy"
                         />
                       )}
-                      <p className="mt-2 text-[11px] uppercase tracking-[0.22em] text-muted">
+                      <p className="pastor-desktop-id mt-2 text-[11px] uppercase tracking-[0.22em] text-muted">
                         {pastorChurchLine}
                       </p>
                       <button onClick={() => onNavigate('about')} className="pastor-cta mt-7">
@@ -945,7 +916,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
             </p>
           </RevealSection>
 
-          <div className="grid gap-px border border-line bg-line sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <div className="grid gap-px border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
             {displayCards.map((card, i) => {
               const IconComponent = iconMap[(card.icon_name || 'eye').toLowerCase()] || Eye;
               const imgUrl = card.image_url || DEFAULT_SERMON_IMG;
@@ -1131,18 +1102,6 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
 
       {/* ═══════ SECTION: PRIÈRE & TÉMOIGNAGE ═══════ */}
       {isSectionVisible('prayer') && <PrayerTestimony />}
-
-      {/* ═══════ SECTION: FAQ + RÉASSURANCE ═══════ */}
-      {isSectionVisible('faq') && faqItems.length > 0 && (
-        <FaqReassurance
-          label={faqLabel}
-          title={faqTitle}
-          intro={faqIntro}
-          items={faqItems}
-          reassuranceLabel={reassuranceLabel}
-          points={reassurancePoints}
-        />
-      )}
 
       {/* ═══════ SECTION: MAP + CTA FINAL ═══════ */}
       {isSectionVisible('cta') && (

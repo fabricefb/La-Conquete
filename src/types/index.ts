@@ -313,6 +313,7 @@ export type AdminTab =
   | 'protocol'
   | 'homepage_builder'
   | 'page_builder'
+  | 'menu'
   | 'guide'
   | 'animations'
   | 'live_stream'

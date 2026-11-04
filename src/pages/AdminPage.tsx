@@ -26,6 +26,7 @@ import { UsersTab } from '../components/admin/tabs/UsersTab';
 import { CreneauxTab } from '../components/admin/tabs/CreneauxTab';
 import { ProtocolTab } from '../components/admin/tabs/ProtocolTab';
 import { HomeEditorTab } from '../components/admin/tabs/HomeEditorTab';
+import { MenuTab } from '../components/admin/tabs/MenuTab';
 import { AnimationsTab } from '../components/admin/tabs/AnimationsTab';
 import { LiveStreamTab } from '../components/admin/tabs/LiveStreamTab';
 import { AudioTab } from '../components/admin/tabs/AudioTab';
@@ -176,6 +177,7 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
       case 'theme': return <ThemeTab />;
       case 'protocol': return <ProtocolTab />;
       case 'homepage_builder': return <HomeEditorTab onOpenTab={changeTab} />;
+      case 'menu': return <MenuTab />;
       case 'guide': return <GuideTab />;
       case 'animations': return <AnimationsTab />;
       case 'live_stream': return <LiveStreamTab />;
