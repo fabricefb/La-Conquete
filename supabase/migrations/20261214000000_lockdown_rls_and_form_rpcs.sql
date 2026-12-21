@@ -680,7 +680,7 @@ $$;
 
 -- ─── 7.4 Cultes publics à venir (date/heure/type uniquement) ────────────────
 CREATE OR REPLACE FUNCTION public.get_public_worship_services()
-RETURNS TABLE (date date, time text, type text)
+RETURNS TABLE ("date" date, "time" text, "type" text)
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
@@ -1073,6 +1073,9 @@ END;
 $$;
 
 -- ─── 7.8 Communiqué par lien à jeton (sans exposer les brouillons) ──────────
+-- L'ancienne version (script 34) renvoyait une table ; on passe à un objet
+-- jsonb. PostgreSQL exige un DROP explicite pour changer le type de retour.
+DROP FUNCTION IF EXISTS public.get_communication_by_token(text);
 CREATE OR REPLACE FUNCTION public.get_communication_by_token(p_token text)
 RETURNS jsonb
 LANGUAGE plpgsql
