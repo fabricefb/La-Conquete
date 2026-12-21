@@ -6,6 +6,8 @@ interface Env {
   DEPLOY_HOOK_URL?: string;
 }
 
+const UPSTREAM_TIMEOUT_MS = 8000;
+
 function json(body: unknown, status: number) {
   return new Response(JSON.stringify(body), {
     status,
@@ -21,12 +23,37 @@ function readToken(request: Request): string {
   return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
 }
 
+async function fetchWithTimeout(url: string, init: RequestInit = {}): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function isValidHookUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      (url.hostname === 'api.cloudflare.com' || url.hostname.endsWith('.cloudflare.com'))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function onRequestPost(context: { request: Request; env: Env }) {
   const { request, env } = context;
-  const supabaseUrl = env.SUPABASE_URL || env.VITE_SUPABASE_URL;
-  const supabaseAnonKey = env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY;
+  const supabaseUrl = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').replace(/\/+$/, '');
+  const supabaseAnonKey = env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || '';
+  const deployHookUrl = (env.DEPLOY_HOOK_URL || '').trim();
 
-  if (!env.DEPLOY_HOOK_URL) {
+  if (!deployHookUrl || !isValidHookUrl(deployHookUrl)) {
     return json(
       {
         error:
@@ -47,31 +74,51 @@ export async function onRequestPost(context: { request: Request; env: Env }) {
     Authorization: `Bearer ${token}`,
   };
 
-  const userResponse = await fetch(`${supabaseUrl}/auth/v1/user`, { headers: authHeaders });
-  if (!userResponse.ok) return json({ error: 'Session expirée. Reconnectez-vous.' }, 401);
-  const user = (await userResponse.json()) as { id?: string };
-  if (!user.id) return json({ error: 'Session invalide.' }, 401);
+  let userId = '';
+  try {
+    const userResponse = await fetchWithTimeout(`${supabaseUrl}/auth/v1/user`, {
+      headers: authHeaders,
+    });
+    if (!userResponse.ok) return json({ error: 'Session expirée. Reconnectez-vous.' }, 401);
+    const user = (await userResponse.json()) as { id?: string };
+    if (!user.id) return json({ error: 'Session invalide.' }, 401);
+    userId = user.id;
+  } catch {
+    return json({ error: 'Service d\'authentification indisponible. Réessayez.' }, 502);
+  }
 
-  const profileResponse = await fetch(
-    `${supabaseUrl}/rest/v1/profiles?select=is_admin,role_level&id=eq.${encodeURIComponent(user.id)}`,
-    { headers: authHeaders },
+  try {
+    const profileResponse = await fetchWithTimeout(
+      `${supabaseUrl}/rest/v1/user_profiles?select=is_admin&id=eq.${encodeURIComponent(userId)}`,
+      { headers: authHeaders },
+    );
+    if (!profileResponse.ok) {
+      return json({ error: 'Profil administrateur illisible.' }, 403);
+    }
+    const rows = (await profileResponse.json()) as Array<{ is_admin?: boolean }>;
+    const profile = Array.isArray(rows) ? rows[0] : undefined;
+    if (profile?.is_admin !== true) {
+      return json({ error: 'Seul un administrateur peut lancer un redéploiement.' }, 403);
+    }
+  } catch {
+    return json({ error: 'Vérification du profil impossible. Réessayez.' }, 502);
+  }
+
+  try {
+    const hookResponse = await fetchWithTimeout(deployHookUrl, { method: 'POST' });
+    if (!hookResponse.ok) {
+      return json({ error: 'Le redéploiement a échoué. Réessayez plus tard.' }, 502);
+    }
+  } catch {
+    return json({ error: 'Le redéploiement a échoué. Réessayez plus tard.' }, 502);
+  }
+
+  return json(
+    {
+      ok: true,
+      message: 'Redéploiement lancé. Le site sera à jour dans quelques minutes.',
+      requestedAt: new Date().toISOString(),
+    },
+    200,
   );
-  if (!profileResponse.ok) return json({ error: 'Profil administrateur illisible.' }, 403);
-
-  const rows = (await profileResponse.json()) as Array<{ is_admin?: boolean; role_level?: number }>;
-  const profile = rows[0];
-  if (!profile?.is_admin && (profile?.role_level ?? 0) < 5) {
-    return json({ error: 'Seul un administrateur peut lancer un redéploiement.' }, 403);
-  }
-
-  const hookResponse = await fetch(env.DEPLOY_HOOK_URL, { method: 'POST' });
-  if (!hookResponse.ok) {
-    return json({ error: `Le deploy hook a répondu ${hookResponse.status}.` }, 502);
-  }
-
-  return json({
-    ok: true,
-    message: 'Redéploiement lancé. Le site sera à jour dans quelques minutes.',
-    requestedAt: new Date().toISOString(),
-  });
 }

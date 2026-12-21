@@ -82,7 +82,7 @@ export function homeHeroDefaults(content: Record<string, string>): HeroSlideCont
   return {
     image: read('bg_image', '/church-photo-3.webp'),
     video: '',
-    eyebrow: read('subtitle', 'Église Évangélique La Conquête — Lubumbashi, RDC'),
+    eyebrow: read('subtitle', 'Église Évangélique La Conquête'),
     titleLine1: read('title_line1', 'La Conquête'),
     titleLine2: read('title_line2', 'des Âmes'),
     text: read(
@@ -91,7 +91,7 @@ export function homeHeroDefaults(content: Record<string, string>): HeroSlideCont
     ),
     verse: read(
       'bible_verse',
-      'Psaumes 2:8 — "Demande-moi, et je te donnerai les nations pour héritage"',
+      'Matthieu 28:19-20 — "Allez, faites de toutes les nations des disciples, les baptisant au nom du Père, du Fils et du Saint-Esprit"',
     ),
     cta: read('cta_primary', 'Rejoindre le culte'),
     ctaLink: read('cta_primary_link', 'activities'),

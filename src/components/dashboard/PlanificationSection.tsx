@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
-import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import {
   Church, Calendar, Mic, User, ChevronDown,
-  Loader2, Info, Clock, CheckCircle, AlertCircle, BookOpen,
+  Loader2, Info, CheckCircle, AlertCircle, BookOpen,
   Send, Copy, Eye, AlertTriangle, Timer,
 } from '../../lib/icons';
-import { BIBLE_BOOKS, ORDER_ITEM_TYPES, SERVICE_TYPE_LABELS, STATUS_CONFIG, WORSHIP_TYPE_CONFIGS, isTableNotFoundError, formatDate, formatTime, getDeadlineInfo } from '../admin/tabs/PlanificationTab';
+import { ORDER_ITEM_TYPES, SERVICE_TYPE_LABELS, STATUS_CONFIG, WORSHIP_TYPE_CONFIGS, isTableNotFoundError, formatDate, formatTime, getDeadlineInfo } from '../admin/tabs/PlanificationTab';
 import type {
   WorshipService, WorshipOratorForm, WorshipOratorPoint,
   WorshipOrderItem, WorshipFormLink,
@@ -36,7 +35,6 @@ interface PlanificationSectionProps {
 }
 
 export function PlanificationSection({ accentColor }: PlanificationSectionProps) {
-  const { user } = useAuth();
   const { addToast } = useToast();
   const accent = accentColor || '#D4875A';
 
@@ -140,8 +138,10 @@ export function PlanificationSection({ accentColor }: PlanificationSectionProps)
     const waUrl = phone
       ? `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
       : `https://wa.me/?text=${encodeURIComponent(message)}`;
-    window.open(waUrl, '_blank');
-    supabase.from('worship_form_links').update({ sent_at: new Date().toISOString() }).eq('id', link.id).then(() => {}).catch(() => {});
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+    void Promise.resolve(
+      supabase.from('worship_form_links').update({ sent_at: new Date().toISOString() }).eq('id', link.id),
+    ).catch(() => undefined);
   };
 
   /* ═══════════════════════════════════════════════════════════════

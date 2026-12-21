@@ -52,7 +52,7 @@ export function DonsPage({ onNavigate }: DonsPageProps) {
     const msg = encodeURIComponent(
       `Bonjour, je souhaite soutenir l'Église Évangélique La Conquête. Montant : ${montant} (${rythme}). Pourriez-vous m'indiquer les modalités de paiement ? Merci.`,
     );
-    window.open(`https://wa.me/${whatsappNumber}?text=${msg}`, '_blank');
+    window.open(`https://wa.me/${whatsappNumber}?text=${msg}`, '_blank', 'noopener,noreferrer');
   };
 
   const copyValue = async (value: string) => {

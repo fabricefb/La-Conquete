@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { ArrowUpRight, Facebook } from '../lib/icons';
 import { CHURCH } from '../lib/church';
-import { useFacebookFeed } from '../lib/facebookFeed';
+import { facebookImage, useFacebookFeed } from '../lib/facebookFeed';
 import { useReveal } from '../lib/hooks';
 
 const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
@@ -59,7 +59,7 @@ export function FacebookLatestSection({ limit = 3 }: { limit?: number }) {
               {post.image ? (
                 <div className="aspect-[16/10] overflow-hidden">
                   <img
-                    src={post.image}
+                    src={facebookImage(post.image)}
                     alt=""
                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                     loading="lazy"

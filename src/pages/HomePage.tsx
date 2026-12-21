@@ -26,8 +26,10 @@ import { PrayerTestimony } from '../components/home/PrayerTestimony';
 import { QuickActions } from '../components/home/QuickActions';
 import { ServiceCountdown } from '../components/home/ServiceCountdown';
 import { HeroSlider } from '../components/HeroSlider';
-import { buildHeroSlides, homeHeroDefaults, withMarathonExample } from '../lib/heroSlides';
+import { buildHeroSlides, homeHeroDefaults, withMarathonExample, MARATHON_HERO_VIDEO } from '../lib/heroSlides';
+import { isMarathonActive } from '../lib/events';
 import { SPECIAL_SERVICE_TYPES, buildUpcomingSpecial, type UpcomingSpecial } from '../lib/services';
+import { loadPublicWorshipServices } from '../lib/publicForms';
 import { LiveStreamModal } from '../components/LiveStreamModal';
 import { ArticleReader } from '../components/ArticleReader';
 import { PastoralBureau, type BureauPastor } from '../components/home/PastoralBureau';
@@ -101,7 +103,6 @@ const FALLBACK_PASTORS: BureauPastor[] = [
 
 /* Fallbacks only — each is overridable from the admin. These are the church's
    own photographs, shipped from /public so nothing depends on a third-party CDN. */
-const DEFAULT_ABOUT_IMG = '/church-photo-1.webp';
 const DEFAULT_SERMON_IMG = '/predication-1.webp';
 const DEFAULT_EVENT_IMG = '/priere.webp';
 const DEFAULT_MINISTRY_IMG = '/church-photo-2.webp';
@@ -127,69 +128,8 @@ function RevealSection({
 }
 
 /* ═══════════════════════════════════════════════════════════════════
-   Loading skeleton
-   ═══════════════════════════════════════════════════════════════════ */
-
-function SkeletonPage() {
-  return (
-    <div className="min-h-screen bg-bg text-cream font-sans">
-      <div className="h-10 animate-pulse bg-bg/80" />
-      <div className="h-16 animate-pulse bg-bg/80" />
-      <section className="flex min-h-screen items-center justify-center">
-        <div className="mx-auto max-w-4xl px-4 pt-24 pb-16 text-center">
-          <div className="mx-auto mb-6 h-8 w-72 animate-pulse bg-white/10" />
-          <div className="mx-auto mb-6 h-16 w-[500px] max-w-full animate-pulse bg-white/10" />
-          <div className="mx-auto mb-10 h-6 w-80 max-w-full animate-pulse bg-white/10" />
-          <div className="flex justify-center gap-4">
-            <div className="h-12 w-40 animate-pulse bg-white/10" />
-            <div className="h-12 w-44 animate-pulse bg-white/10" />
-          </div>
-          <div className="mt-16 flex justify-center gap-12">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="animate-pulse">
-                <div className="mx-auto mb-2 h-8 w-16 bg-white/10" />
-                <div className="mx-auto h-3 w-20 bg-white/5" />
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-      <section className="py-12 sm:py-16 md:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="h-10 w-64 mx-auto animate-pulse bg-white/10" />
-          <div className="grid md:grid-cols-5 gap-8">
-            <div className="md:col-span-3 h-56 sm:h-64 animate-pulse bg-white/5" />
-            <div className="md:col-span-2 grid grid-cols-2 gap-4">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-28 animate-pulse bg-white/5" />
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-      <section className="py-12 sm:py-16 md:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid md:grid-cols-3 gap-6">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-56 sm:h-64 animate-pulse bg-white/5" />
-            ))}
-          </div>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════════════════
    Static verse cards data
    ═══════════════════════════════════════════════════════════════════ */
-
-const smallVerses = [
-  { text: 'Je peux tout par celui qui me fortifie.', ref: 'Philippiens 4:13' },
-  { text: 'Le Seigneur est mon berger, je ne manquerai de rien.', ref: 'Psaumes 23:1' },
-  { text: "Car là où deux ou trois sont assemblés en mon nom, je suis au milieu d'eux.", ref: 'Matthieu 18:20' },
-  { text: "Confiez-vous en l'Éternel de tout votre cœur.", ref: 'Proverbes 3:5' },
-];
 
 /* ═══════════════════════════════════════════════════════════════════
    Props
@@ -212,9 +152,8 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
   const [contentMap, setContentMap] = useState<Record<string, string>>({});
   const [settingsMap, setSettingsMap] = useState<Record<string, string>>({});
   const [testimonials, setTestimonials] = useState<any[]>([]);
-  const [pastors, setPastors] = useState<any[]>([]);
+  const [pastors, setPastors] = useState<any[]>(FALLBACK_PASTORS);
   const [events, setEvents] = useState<ChurchEvent[]>([]);
-  const [loading, setLoading] = useState(true);
   const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [openArticle, setOpenArticle] = useState<Article | null>(null);
   const [builderConfig, setBuilderConfig] = useState<Record<string, { visible: boolean; config: Record<string, unknown> }>>({});
@@ -222,6 +161,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
   const [activityCards, setActivityCards] = useState<ActivityCard[]>([]);
   const [hasYouthCardRow, setHasYouthCardRow] = useState(false);
   const [specialService, setSpecialService] = useState<UpcomingSpecial | null>(null);
+  const [renderBelowFold, setRenderBelowFold] = useState(false);
 
   const articles = useArticles();
   const news = sortArticles(articles);
@@ -233,7 +173,6 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
     async function loadData() {
       if (!isSupabaseConfigured) {
         setPastors(FALLBACK_PASTORS);
-        setLoading(false);
         return;
       }
 
@@ -315,8 +254,6 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
       } catch (err) {
         console.warn('[HomePage] data fetch failed:', err);
         if (!cancelled) setPastors(FALLBACK_PASTORS);
-      } finally {
-        if (!cancelled) setLoading(false);
       }
     }
 
@@ -332,26 +269,46 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
     let cancelled = false;
 
     (async () => {
-      const today = new Date().toISOString().slice(0, 10);
-      const { data } = await supabase
-        .from('worship_services')
-        .select('date,time,type')
-        .in('type', [...SPECIAL_SERVICE_TYPES])
-        .neq('status', 'cancelled')
-        .gte('date', today)
-        .order('date', { ascending: true })
-        .order('time', { ascending: true })
-        .limit(6);
+      let rows: Array<{ date: string; time: string | null; type: string }> = [];
+      try {
+        rows = await loadPublicWorshipServices();
+      } catch (err) {
+        console.warn('[HomePage] worship services fetch failed:', err);
+      }
 
-      if (cancelled || !data) return;
-      const next = (data as Array<{ date: string; time: string; type: string }>)
-        .map(buildUpcomingSpecial)
+      if (cancelled || !rows || rows.length === 0) return;
+      const next = rows
+        .filter((row) => SPECIAL_SERVICE_TYPES.includes(row.type as (typeof SPECIAL_SERVICE_TYPES)[number]))
+        .map((row) => buildUpcomingSpecial({ date: row.date, time: row.time || '', type: row.type }))
         .find((s) => s.at.getTime() > Date.now());
       if (!cancelled) setSpecialService(next ?? null);
     })();
 
     return () => {
       cancelled = true;
+    };
+  }, []);
+
+  /* Le héros est le premier contenu peint : on laisse le navigateur peindre
+     l'en-tête et le héros, puis le reste de la page arrive à la frame suivante. */
+  useEffect(() => {
+    let raf1 = 0;
+    let raf2 = 0;
+    let done = false;
+    const reveal = () => {
+      if (done) return;
+      done = true;
+      setRenderBelowFold(true);
+    };
+    const fallback = window.setTimeout(reveal, 800);
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(reveal);
+    });
+    return () => {
+      done = true;
+      window.clearTimeout(fallback);
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
     };
   }, []);
 
@@ -444,10 +401,25 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
      boutons. Tant qu'une diapositive n'est pas personnalisée, elle reprend
      les réglages généraux (titre, paragraphe de positionnement, verset). */
   const heroDefaults = useMemo(() => homeHeroDefaults(cm), [cm]);
-  const heroSlides = useMemo(
-    () => withMarathonExample(buildHeroSlides(cm, heroDefaults, 'hero'), cm, 'hero'),
-    [cm, heroDefaults],
-  );
+  const heroSlides = useMemo(() => {
+    const marathonActive = isMarathonActive();
+    const slides = buildHeroSlides(cm, heroDefaults, 'hero').map((slide) => {
+      /* Les URL signées Facebook expirent : jamais en fond de héros. */
+      let image = slide.image;
+      try {
+        const host = new URL(slide.image, window.location.origin).hostname;
+        if (/(^|\.)fbcdn\.net$|(^|\.)fbsbx\.com$/i.test(host)) image = '/church-photo-3.webp';
+      } catch {
+        image = '/church-photo-3.webp';
+      }
+      /* Le clip de campagne ne s'affiche que pendant le marathon : après le
+         30 novembre, on ne met plus en avant un événement terminé, même si
+         la diapositive a gardé le clip en base. */
+      const video = !marathonActive && slide.video === MARATHON_HERO_VIDEO ? '' : slide.video;
+      return image === slide.image && video === slide.video ? slide : { ...slide, image, video };
+    });
+    return marathonActive ? withMarathonExample(slides, cm, 'hero') : slides;
+  }, [cm, heroDefaults]);
 
   // Agenda — textes et affiche de l'événement à la une (modifiables au back-office)
   const agenda: AgendaSettings = {
@@ -457,7 +429,9 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
       cm,
       'agenda',
       'subtitle',
-      "Le marathon de prière et les rendez-vous qui rythment la vie de l'église.",
+      isMarathonActive()
+        ? "Le marathon de prière et les rendez-vous qui rythment la vie de l'église."
+        : "Les rendez-vous qui rythment la vie de l'église.",
     ),
     kicker: getContent(cm, 'agenda', 'featured_kicker', 'À la une'),
     badge: getContent(cm, 'agenda', 'featured_badge', '1er – 30 novembre 2026'),
@@ -516,27 +490,6 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
     'pillar_3_desc',
     "Une église tournée vers l'extérieur. Évangélisation, médias et protocole servent une même intention : que l'Évangile atteigne Lubumbashi et au-delà.",
   );
-
-  // About
-  const aboutText1 = getContent(
-    cm,
-    'about',
-    'text_1',
-    "Depuis 2004, l'Église Évangélique La Conquête est une communauté de foi fondée sur la Parole vivante de Dieu, qui croit en la puissance transformatrice de l'Évangile. Nous sommes appelés à bâtir des vies, à transformer des cœurs et à conquérir des nations pour la gloire de Dieu.",
-  );
-  const aboutText2 = getContent(
-    cm,
-    'about',
-    'text_2',
-    "Chaque croyant est un ambassadeur, porteur d'une vision divine pour sa génération. Ensemble, nous avançons dans notre destinée collective avec foi, amour et détermination.",
-  );
-  const aboutQuote = getContent(
-    cm,
-    'about',
-    'bible_text',
-    'Demande-moi, et je te donnerai les nations pour héritage.',
-  );
-  const aboutImage = getContent(cm, 'about', 'image', DEFAULT_ABOUT_IMG);
 
   // Pastor Word (Mot du pasteur)
   const pastorWordLabel = getContent(cm, 'pastor_word', 'label', 'Mot du pasteur');
@@ -635,9 +588,6 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
     "Des membres de la communauté racontent ce que Dieu a accompli dans leur vie, pour la gloire de son nom.",
   );
 
-  /* ── Loading ─────────────────────────────────────────────────── */
-  if (loading) return <SkeletonPage />;
-
   /* ════════════════════════════════════════════════════════════════
      RENDER
      ════════════════════════════════════════════════════════════════ */
@@ -659,6 +609,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
         />
       )}
 
+      {renderBelowFold && (<>
       {/* ═══════ BANDE PASSANTE — Communiqués & Countdown ═══════ */}
       {isSectionVisible('topbar') && <TopBar onNavigate={(page: string) => onNavigate(page as Page)} onLiveClick={() => setLiveModalOpen(true)} phone={topbarPhone} email={topbarEmail} marqueeOverride={topbarMarquee} textColor={topbarTextColor} bgColor={topbarBgColor} />}
 
@@ -689,7 +640,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
               ].map(({ num, title, desc }, i) => (
                 <RevealSection key={num} className={`reveal-delay-${i + 1}`}>
                   <div className="group relative flex h-full flex-col bg-bg-card p-6 transition-colors duration-300 hover:bg-bg-card-hover sm:p-8">
-                    <span className="font-hero text-5xl leading-none text-evangile-600/35">{num}</span>
+                    <span className="font-hero text-5xl leading-none text-evangile-400/80">{num}</span>
                     <span className="mt-5 h-px w-10 bg-evangile-600" />
                     <h3 className="card-title mt-5">{title}</h3>
                     <p className="mt-3 flex-1 text-sm leading-relaxed text-muted">{desc}</p>
@@ -1178,6 +1129,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
 
       {/* ═══════ ACCÈS RAPIDES (bouton flottant) ═══════ */}
       <QuickActions onNavigate={onNavigate} />
+      </>)}
     </div>
   );
 }

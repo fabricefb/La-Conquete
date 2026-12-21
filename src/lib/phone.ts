@@ -7,15 +7,14 @@ export function phoneKey(phone: string): string {
 }
 
 /* Un numéro ne peut porter qu'un seul compte. La fonction SQL fait foi
-   (index unique + contrôle serveur) ; sans elle, on retombe sur une
-   lecture directe des profils pour prévenir le doublon. */
+   (index unique + contrôle serveur) : on ne lit jamais la table des profils
+   depuis le navigateur. En cas d'erreur RPC, on laisse l'index unique
+   serveur trancher à l'inscription. */
 export async function phoneAlreadyUsed(phone: string): Promise<boolean> {
   const key = phoneKey(phone);
   if (key.length < 9) return false;
 
   const { data, error } = await supabase.rpc('phone_registered', { p_phone: phone });
-  if (!error) return data === true;
-
-  const { data: rows } = await supabase.from('user_profiles').select('phone').not('phone', 'is', null);
-  return (rows || []).some((row: { phone?: string | null }) => phoneKey(row.phone || '') === key);
+  if (error) return false;
+  return data === true;
 }

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useToast } from '../../../contexts/ToastContext';
 import { useAuth } from '../../../contexts/AuthContext';
-import { Shield, Ban, ShieldCheck, Search, Loader2, Users, AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Building2, Clock, UserPlus, Mail, Phone, Calendar, Activity, AlertCircle, RefreshCw, Eye, X, XCircle, CheckCircle, Crown, UserCog, Heart, MapPin, Trash2 } from 'lucide-react';
+import { Shield, Ban, ShieldCheck, Search, Loader2, Users, AlertTriangle, CheckCircle2, ChevronDown, Building2, Clock, UserPlus, Mail, Activity, Eye, X, XCircle, Crown, UserCog, Heart, MapPin, Trash2 } from 'lucide-react';
 import { ROLE_LABELS, PASTOR_CATEGORY_LABELS, ROLE_LEVELS } from '../../../types';
 import { isLocalAdminSession } from '../../../lib/localBackend';
 
@@ -108,11 +108,6 @@ interface UserDetail {
   roleRequests: { id: string; requested_role: string; status: string; created_at: string; motivation?: string | null }[];
   deptRequests: { id: string; department_name: string; status: string; created_at: string }[];
 }
-
-const STATUS_COLORS: Record<string, string> = {
-  true: 'bg-red-500/20 text-red-400',
-  false: 'bg-green-500/20 text-green-400',
-};
 
 /* Vocabulaire réel de la base cloud : requested_role ∈ member | servant | chief,
    status ∈ pending | approved | rejected. Les clés pastorales restent gérées

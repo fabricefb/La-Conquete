@@ -154,7 +154,7 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
   // Admin → show back-office
   function renderTab() {
     switch (activeTab) {
-      case 'my_space': return <MySpaceTab onTabChange={changeTab} />;
+      case 'my_space': return <MySpaceTab onTabChange={changeTab} onNavigate={onNavigate} />;
       case 'dashboard': return <DashboardTab onTabChange={changeTab} onNavigate={onNavigate} />;
       case 'settings': return <SettingsTab />;
       case 'contents': return <ContentsTab />;

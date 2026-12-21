@@ -130,7 +130,7 @@ export function ForgotPasswordForm({ onBack, onSwitchToLogin }: ForgotPasswordFo
     const message = encodeURIComponent(
       "Bonjour, je n'arrive pas à récupérer mon mot de passe sur le site de La Conquête. Pouvez-vous m'aider ? Mon numéro : " + phone
     );
-    window.open(`https://wa.me/${ADMIN_WHATSAPP}?text=${message}`, '_blank');
+    window.open(`https://wa.me/${ADMIN_WHATSAPP}?text=${message}`, '_blank', 'noopener,noreferrer');
   };
 
   /* ─── Success state ──────────────────────────────────────── */

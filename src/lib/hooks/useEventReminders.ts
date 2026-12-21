@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabase';
 import { useAuth } from '../../contexts/AuthContext';
-import type { ChurchEvent } from '../../types';
 
 export function useEventReminders() {
   const { user } = useAuth();

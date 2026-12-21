@@ -35,7 +35,7 @@ export function LiveStreamModal({ open, onClose }: LiveStreamModalProps) {
   const [platform, setPlatform] = useState<'facebook' | 'youtube'>('facebook');
   const [channelUrl, setChannelUrl] = useState('');
   const [label, setLabel] = useState('En direct');
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [, setIsFullscreen] = useState(false);
   const modalRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

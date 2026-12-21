@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import { supabase } from '../lib/supabase';
+import { loadWorshipForm, submitWorshipOratorForm } from '../lib/publicForms';
 import { openWhatsApp } from '../lib/whatsapp';
 import type { WorshipFormLink, WorshipService } from '../types';
 
-const LOGO_URL = 'https://la-conquete.pages.dev/logo-conquete.png';
-const CHURCH_PHOTO = 'https://la-conquete.pages.dev/church-photo-2.webp';
+const LOGO_URL = 'https://la-conquete-eec.pages.dev/logo-conquete.png';
+const CHURCH_PHOTO = 'https://la-conquete-eec.pages.dev/church-photo-2.webp';
 const CHURCH_NAME = 'Église Évangélique La Conquête';
 
 /* CSS keyframes injected once */
@@ -69,8 +69,7 @@ export function FormOrateurBrandedPage({ token }: Props) {
   const [link, setLink] = useState<WorshipFormLink | null>(null);
   const [service, setService] = useState<WorshipService | null>(null);
   const [serviceNotes, setServiceNotes] = useState<string | null>(null);
-  const [existingFormId, setExistingFormId] = useState<string | null>(null);
-  const [posterUrl, setPosterUrl] = useState<string | null>(null);
+  const [, setExistingFormId] = useState<string | null>(null);
 
   // Form fields
   const [firstName, setFirstName] = useState('');
@@ -87,15 +86,22 @@ export function FormOrateurBrandedPage({ token }: Props) {
     setLoading(true);
     setError(null);
     try {
-      const { data: linkData, error: linkErr } = await supabase
-        .from('worship_form_links')
-        .select('*')
-        .eq('token', token)
-        .single();
-
-      if (linkErr || !linkData) {
+      // Lien + culte + formulaire existant via RPC sécurisée (repli direct
+      // tant que la migration 20261214000000 n'est pas appliquée).
+      const bundle = await loadWorshipForm(token);
+      if (!bundle) {
         setError('Lien invalide ou introuvable.');
         setLoading(false);
+        return;
+      }
+
+      const linkData = bundle.link;
+
+      /* Un jeton « président de culte » relève du formulaire complet de
+         planification (grille du culte) : on bascule sur #/form-culte/… au
+         lieu de l'enregistrer par erreur comme formulaire orateur. */
+      if (linkData.link_type === 'president') {
+        window.location.hash = '#/form-culte/' + encodeURIComponent(token);
         return;
       }
 
@@ -105,62 +111,26 @@ export function FormOrateurBrandedPage({ token }: Props) {
         return;
       }
 
-      setLink(linkData as WorshipFormLink);
+      setLink(linkData);
 
-      const { data: svcData } = await supabase
-        .from('worship_services')
-        .select('id,date,time,type,orator_name,president_name,status,notes')
-        .eq('id', linkData.service_id)
-        .single();
-
-      if (svcData) {
-        const safeSvc = {
-          ...svcData,
-          date: String(svcData.date ?? ''),
-          time: String(svcData.time ?? ''),
-          type: String(svcData.type ?? ''),
-          orator_name: svcData.orator_name ? String(svcData.orator_name) : null,
-          president_name: svcData.president_name ? String(svcData.president_name) : null,
-          status: String(svcData.status ?? ''),
-          notes: svcData.notes ? String(svcData.notes) : null,
-        };
-        setService(safeSvc as WorshipService);
-        setServiceNotes(safeSvc.notes);
-        const isPresident = linkData.link_type === 'president';
-        const nameToPreFill = isPresident ? svcData.president_name : svcData.orator_name;
-        if (nameToPreFill) {
-          const parts = nameToPreFill.split(' ');
-          if (parts.length > 1) {
-            setFirstName(parts[0]);
-            setLastName(parts.slice(1).join(' '));
-          } else {
-            setLastName(nameToPreFill);
-          }
-        }
-      } else {
-        setError('Service introuvable.');
-        setLoading(false);
-        return;
-      }
+      const svcData = bundle.service;
+      const safeSvc = {
+        ...svcData,
+        date: String(svcData.date ?? ''),
+        time: String(svcData.time ?? ''),
+        type: String(svcData.type ?? ''),
+        orator_name: svcData.orator_name ? String(svcData.orator_name) : null,
+        president_name: svcData.president_name ? String(svcData.president_name) : null,
+        status: String(svcData.status ?? ''),
+        notes: svcData.notes ? String(svcData.notes) : null,
+      };
+      setService(safeSvc as WorshipService);
+      setServiceNotes(safeSvc.notes);
 
       // Load existing form data if already submitted
-      const { data: formData } = await supabase
-        .from('worship_orator_forms')
-        .select('*')
-        .eq('service_id', linkData.service_id)
-        .maybeSingle();
-
+      const formData = bundle.existingForm;
       if (formData) {
         setExistingFormId(formData.id);
-        if (formData.orator_name) {
-          const parts = formData.orator_name.split(' ');
-          if (parts.length > 1) {
-            setFirstName(parts[0]);
-            setLastName(parts.slice(1).join(' '));
-          } else {
-            setLastName(formData.orator_name);
-          }
-        }
         setTheme(formData.theme || '');
         setSubTheme(formData.sub_theme || '');
         if (formData.bible_book) {
@@ -170,14 +140,19 @@ export function FormOrateurBrandedPage({ token }: Props) {
         setSummary(formData.summary || '');
         setRemarks(formData.remarks || '');
 
-        const { data: ptsData } = await supabase
-          .from('worship_orator_points')
-          .select('*')
-          .eq('form_id', formData.id)
-          .order('position');
+        if (bundle.points.length > 0) {
+          setPoints(bundle.points.map(p => ({ title: p.title || '', description: p.description || '' })));
+        }
+      }
 
-        if (ptsData && ptsData.length > 0) {
-          setPoints(ptsData.map((p: any) => ({ title: p.title || '', description: p.description || '' })));
+      const nameToPreFill = formData?.orator_name || svcData.orator_name;
+      if (nameToPreFill) {
+        const parts = String(nameToPreFill).split(' ');
+        if (parts.length > 1) {
+          setFirstName(parts[0]);
+          setLastName(parts.slice(1).join(' '));
+        } else {
+          setLastName(String(nameToPreFill));
         }
       }
     } catch (err: any) {
@@ -249,50 +224,17 @@ export function FormOrateurBrandedPage({ token }: Props) {
         }
       }
 
-      const formPayload: Record<string, any> = {
-        service_id: link!.service_id,
-        orator_name: oratorName,
+      await submitWorshipOratorForm(token, {
+        oratorName,
         theme: theme.trim(),
-        sub_theme: subTheme.trim() || null,
-        bible_book,
-        bible_chapter,
-        bible_verses,
+        subTheme: subTheme.trim() || null,
+        bibleBook: bible_book,
+        bibleChapter: bible_chapter,
+        bibleVerses: bible_verses,
         summary: summary.trim() || null,
         remarks: remarks.trim() || null,
-        status: 'submitted',
-        submitted_at: new Date().toISOString(),
-      };
-      if (existingFormId) { formPayload.id = existingFormId; }
-
-      const { data: formData, error: formErr } = await supabase
-        .from('worship_orator_forms')
-        .upsert(formPayload, { onConflict: 'id' })
-        .select()
-        .single();
-
-      if (formErr) throw formErr;
-
-      if (formData.id) {
-        await supabase.from('worship_orator_points').delete().eq('form_id', formData.id);
-        const ptsToInsert = points
-          .filter(p => p.title.trim())
-          .map((p, i) => ({
-            form_id: formData.id,
-            title: p.title.trim(),
-            description: p.description.trim() || null,
-            position: i,
-          }));
-        if (ptsToInsert.length > 0) {
-          await supabase.from('worship_orator_points').insert(ptsToInsert);
-        }
-      }
-
-      await supabase.from('worship_services').update({
-        status: 'orator_submitted',
-        orator_name: oratorName,
-      }).eq('id', link!.service_id);
-
-      await supabase.from('worship_form_links').update({ is_used: true }).eq('id', link!.id);
+        points,
+      });
 
       setSuccess(true);
     } catch (err: any) {

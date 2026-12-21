@@ -4,7 +4,7 @@ import { useDynamicTheme } from '../contexts/DynamicTheme';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { MobileNav } from '../components/MobileNav';
-import { Radio, Play, Clock, ArrowRight, Star, Send, Mail, CheckCircle } from '../lib/icons';
+import { Radio, Play, Clock, Star, Send, Mail, CheckCircle } from '../lib/icons';
 import { IconBox } from '../components/IconBox';
 import type { Page } from '../lib/navigation';
 import { UniversalHero } from '../components/UniversalHero';

@@ -11,7 +11,7 @@ import { activitiesHeroDefaults, buildHeroSlides } from '../lib/heroSlides';
 import { getNextService } from '../lib/services';
 import { useServiceTimes } from '../lib/hooks/useServiceTimes';
 import { CHURCH } from '../lib/church';
-import { MARATHON } from '../lib/events';
+import { MARATHON, isMarathonActive } from '../lib/events';
 import { YOUTUBE_CHANNEL } from '../lib/teachings';
 import { imageSrcSet } from '../lib/images';
 import {
@@ -225,6 +225,8 @@ export function ActivitiesPage({ onNavigate }: PageProps) {
           </div>
         </section>
 
+        {/* Le marathon n'est plus « Temps fort » une fois sa période close. */}
+        {isMarathonActive() && (
         <section className="px-4 py-16 sm:px-6 md:py-24 lg:px-8">
           <div className="mx-auto max-w-7xl">
             <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,380px)_1fr]">
@@ -278,6 +280,7 @@ export function ActivitiesPage({ onNavigate }: PageProps) {
             </div>
           </div>
         </section>
+        )}
 
         <section className="relative overflow-hidden border-t border-line" aria-label="Venir à un culte">
           <img

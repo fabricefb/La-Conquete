@@ -3,7 +3,7 @@ import { supabase, lenientInsert } from '../../../lib/supabase';
 import { useToast } from '../../../contexts/ToastContext';
 import { useAdminAccess } from '../../../contexts/AdminAccessContext';
 import { useAuth } from '../../../contexts/AuthContext';
-import { Plus, Trash2, Save, X, Edit3, Loader2, CheckCircle2, XCircle, Clock, Eye, EyeOff, Filter, MessageSquare, Star, Search, Archive, ArchiveRestore, User } from 'lucide-react';
+import { Plus, Trash2, Save, X, Edit3, Loader2, CheckCircle2, XCircle, Clock, MessageSquare, Star, Search, Archive, ArchiveRestore, User } from 'lucide-react';
 import { isBeyondPublicWindow, PUBLIC_ARCHIVE_MONTHS } from '../../../lib/archive';
 import ImageUpload from '../ImageUpload';
 

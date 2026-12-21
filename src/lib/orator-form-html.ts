@@ -4,7 +4,7 @@
    to orators/presidents. On submit, data is posted to Supabase REST API.
    ═══════════════════════════════════════════════════════════════════ */
 
-const LOGO_URL = 'https://la-conquete.pages.dev/logo-conquete.png';
+const LOGO_URL = 'https://la-conquete-eec.pages.dev/logo-conquete.png';
 const CHURCH_NAME = 'Église Évangélique La Conquête';
 const DEPT_NAME = 'Département de Média et Communication';
 
@@ -560,7 +560,7 @@ export function generateOratorFormHTML(p: OratorFormParams): string {
       </div>
       <div class="header-badge">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        ${dateFormatted}
+        ${escapeHtml(dateFormatted)}
       </div>
     </div>
   </div>
@@ -583,10 +583,10 @@ export function generateOratorFormHTML(p: OratorFormParams): string {
   <div class="service-info">
     <div class="service-info-row">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m18 2 4 4-4 4"/><path d="m18 6H5a2 2 0 0 0-2 2v1a6 6 0 0 0 6 6h0a6 6 0 0 1 6 6v1"/></svg>
-      <span class="label">${dateFormatted} &mdash; ${timeFormatted}</span>
+      <span class="label">${escapeHtml(dateFormatted)} &mdash; ${escapeHtml(timeFormatted)}</span>
     </div>
     <div style="margin-left:26px">
-      <span class="sub">${p.serviceType}</span>
+      <span class="sub">${escapeHtml(p.serviceType)}</span>
     </div>
   </div>
 
@@ -603,7 +603,7 @@ export function generateOratorFormHTML(p: OratorFormParams): string {
       <label>Nom de l'orateur <span class="required">*</span></label>
       <div class="field-row">
         <input type="text" id="firstName" name="first_name" placeholder="Pr&eacute;nom" required value="">
-        <input type="text" id="lastName" name="last_name" placeholder="Nom de famille" required value="${p.oratorName || ''}">
+        <input type="text" id="lastName" name="last_name" placeholder="Nom de famille" required value="${escapeHtml(p.oratorName || '')}">
       </div>
     </div>
 
@@ -712,14 +712,14 @@ export function generateOratorFormHTML(p: OratorFormParams): string {
 <script>
   // ═══ CONFIG ═══
   const CONFIG = {
-    serviceId: '${p.serviceId}',
-    supabaseUrl: '${p.supabaseUrl}',
-    supabaseAnonKey: '${p.supabaseAnonKey}',
-    token: '${p.token || ''}',
-    siteUrl: '${p.siteUrl}',
-    serviceDate: '${p.serviceDate}',
-    serviceTime: '${p.serviceTime}',
-    serviceType: '${p.serviceType.replace(/'/g, "\\'")}',
+    serviceId: ${jsString(p.serviceId)},
+    supabaseUrl: ${jsString(p.supabaseUrl)},
+    supabaseAnonKey: ${jsString(p.supabaseAnonKey)},
+    token: ${jsString(p.token || '')},
+    siteUrl: ${jsString(p.siteUrl)},
+    serviceDate: ${jsString(p.serviceDate)},
+    serviceTime: ${jsString(p.serviceTime)},
+    serviceType: ${jsString(p.serviceType)},
   };
 
   // ═══ POINTS MANAGEMENT ═══
@@ -821,7 +821,7 @@ export function generateOratorFormHTML(p: OratorFormParams): string {
     if (d.remarks) msg += '\\n*Remarques:* ' + d.remarks + '\\n';
 
     const url = 'https://wa.me/?text=' + encodeURIComponent(msg);
-    window.open(url, '_blank');
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   // ═══ SUBMIT TO SUPABASE ═══
@@ -856,88 +856,38 @@ export function generateOratorFormHTML(p: OratorFormParams): string {
         }
       }
 
-      // 1. Upsert orator form
-      const formPayload = {
-        service_id: CONFIG.serviceId,
-        orator_name: d.orator_name,
-        theme: d.theme,
-        sub_theme: d.sub_theme,
-        bible_book: bible_book,
-        bible_chapter: bible_chapter,
-        bible_verses: bible_verses,
-        summary: d.summary,
-        remarks: d.remarks,
-        status: 'submitted',
-        submitted_at: new Date().toISOString(),
-      };
+      if (!CONFIG.token) {
+        throw new Error('Lien de formulaire manquant. Contactez le d\u00e9partement m\u00e9dia.');
+      }
 
-      const formRes = await fetch(CONFIG.supabaseUrl + '/rest/v1/worship_orator_forms', {
+      // 1. Soumission atomique via RPC s\u00e9curis\u00e9e (validation, expiration et
+      //    date limite v\u00e9rifi\u00e9es c\u00f4t\u00e9 base ; plus aucune \u00e9criture directe).
+      const rpcRes = await fetch(CONFIG.supabaseUrl + '/rest/v1/rpc/submit_worship_orator_form', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'apikey': CONFIG.supabaseAnonKey,
-          'Prefer': 'return=representation',
-        },
-        body: JSON.stringify(formPayload),
-      });
-
-      if (!formRes.ok) {
-        const errData = await formRes.json().catch(() => ({}));
-        throw new Error(errData.message || 'Erreur lors de la soumission du formulaire');
-      }
-
-      const formData = await formRes.json();
-      const formId = formData[0]?.id;
-
-      // 2. Insert points
-      if (formId && d.points.length > 0) {
-        const pointsPayload = d.points.map((pt, i) => ({
-          form_id: formId,
-          title: pt.title,
-          description: pt.description,
-          position: i,
-        }));
-
-        const ptsRes = await fetch(CONFIG.supabaseUrl + '/rest/v1/worship_orator_points', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': CONFIG.supabaseAnonKey,
-            'Prefer': 'return=minimal',
-          },
-          body: JSON.stringify(pointsPayload),
-        });
-
-        if (!ptsRes.ok) {
-          console.warn('Points insertion failed, but form was saved.');
-        }
-      }
-
-      // 3. Update service status
-      await fetch(CONFIG.supabaseUrl + '/rest/v1/worship_services?id=eq.' + CONFIG.serviceId, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'apikey': CONFIG.supabaseAnonKey,
-          'Prefer': 'return=minimal',
+          'Authorization': 'Bearer ' + CONFIG.supabaseAnonKey,
         },
         body: JSON.stringify({
-          status: 'orator_submitted',
-          orator_name: d.orator_name,
+          p_token: CONFIG.token,
+          p_orator_name: d.orator_name,
+          p_theme: d.theme,
+          p_sub_theme: d.sub_theme,
+          p_bible_book: bible_book,
+          p_bible_chapter: bible_chapter,
+          p_bible_verses: bible_verses,
+          p_summary: d.summary,
+          p_remarks: d.remarks,
+          p_points: d.points.map(function (pt) {
+            return { title: pt.title, description: pt.description || null };
+          }),
         }),
       });
 
-      // 4. Mark link as used (if token provided)
-      if (CONFIG.token) {
-        await fetch(CONFIG.supabaseUrl + '/rest/v1/worship_form_links?token=eq.' + CONFIG.token, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': CONFIG.supabaseAnonKey,
-            'Prefer': 'return=minimal',
-          },
-          body: JSON.stringify({ is_used: true }),
-        });
+      if (!rpcRes.ok) {
+        const errData = await rpcRes.json().catch(function () { return {}; });
+        throw new Error(errData.message || 'Erreur lors de la soumission du formulaire');
       }
 
       // Show success
@@ -965,6 +915,27 @@ export function generateOratorFormHTML(p: OratorFormParams): string {
 
 </body>
 </html>`;
+}
+
+/* ── Échappement HTML / JS : les paramètres peuvent contenir des caractères
+      spéciaux (noms, types de culte, URL) et ne doivent jamais être
+      interprétés comme du balisage ou du code dans la page générée. ── */
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function jsString(value: unknown): string {
+  return JSON.stringify(String(value ?? ''))
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
 /* ── Helper: Format date in French ── */

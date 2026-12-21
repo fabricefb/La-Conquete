@@ -1,1 +1,31 @@
-/*  /index.html  200
+# Anciennes URL : redirection permanente vers la page qui porte l'information.
+/vision /a-propos 301
+/culte /activites 301
+/enseignements /articles 301
+/emissions /medias 301
+/emision /medias 301
+/departments /ministeres 301
+/index.html / 301
+
+# Pages publiques connues : on sert l'application (le middleware réécrit
+# ensuite le <head>). Toute autre URL tombe sur 404.html avec un vrai statut
+# 404, au lieu d'un index.html en 200 qui créait des soft 404. La racine est
+# servie automatiquement par Pages : inutile (et bouclant) de la réécrire.
+/a-propos /index.html 200
+/doctrine /index.html 200
+/activites /index.html 200
+/agenda /index.html 200
+/medias /index.html 200
+/contact /index.html 200
+/dons /index.html 200
+/predications /index.html 200
+/pasteurs /index.html 200
+/ministeres /index.html 200
+/missions /index.html 200
+/jeunesse /index.html 200
+/evangelisation /index.html 200
+/articles /index.html 200
+/annonces /index.html 200
+/verset /index.html 200
+/communiques /index.html 200
+/confidentialite /index.html 200

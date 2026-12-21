@@ -191,13 +191,6 @@ export function EmissionsTab() {
 
   // ---- toggles -------------------------------------------------------------
 
-  const toggleActive = async (item: Emission) => {
-    const { error } = await supabase.from('emissions').update({ is_active: !item.is_active }).eq('id', item.id);
-    if (error) { addToast('Erreur: ' + error.message, 'error'); return; }
-    addToast(item.is_active ? 'Émission désactivée' : 'Émission activée', 'success');
-    fetchItems();
-  };
-
   const toggleFeatured = async (item: Emission) => {
     const { error } = await supabase.from('emissions').update({ is_featured: !item.is_featured }).eq('id', item.id);
     if (error) { addToast('Erreur: ' + error.message, 'error'); return; }

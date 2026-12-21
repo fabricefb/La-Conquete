@@ -1,5 +1,11 @@
 import { supabase } from './supabase';
-import { uploadToR2, isR2Url, R2_FOLDERS } from './r2';
+import {
+  uploadToR2,
+  isR2Url,
+  R2_FOLDERS,
+  extensionForMime,
+  UPLOAD_TYPE_ERROR,
+} from './r2';
 
 const STORAGE_BUCKET = 'media';
 
@@ -21,6 +27,13 @@ export async function uploadFile(
   _onProgress?: (percent: number) => void,
   backend: StorageBackend = 'supabase',
 ): Promise<string> {
+  // Le bucket « media » et le R2 public n'acceptent que des médias listés ;
+  // le contrôle a lieu avant le choix du backend, avec extension déduite du
+  // MIME (jamais du nom de fichier fourni).
+  const mime = (file.type || '').toLowerCase();
+  const ext = extensionForMime(mime);
+  if (!ext) throw new Error(UPLOAD_TYPE_ERROR);
+
   // Try R2 first if requested
   if (backend === 'r2') {
     try {
@@ -38,10 +51,8 @@ export async function uploadFile(
   }
 
   // Default: Supabase Storage
-  const ext = file.name.split('.').pop() ?? 'jpg';
-  const fileName = path
-    ? `${path}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
-    : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const fileName = path ? `${path}/${safeName}` : safeName;
 
   const { error: uploadError } = await supabase.storage
     .from(STORAGE_BUCKET)

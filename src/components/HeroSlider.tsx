@@ -246,9 +246,10 @@ export function HeroSlider({
           const contentShift = reduced ? 0 : Math.max(-40, Math.min(40, offset * 18));
 
           return (
-            <article
+            <div
               key={slide.id}
-              className={`hero-slide relative flex w-full shrink-0 items-end ${isActive ? 'is-active' : ''}`}              role="group"
+              className={`hero-slide relative flex w-full shrink-0 items-end ${isActive ? 'is-active' : ''}`}
+              role="group"
               aria-roledescription="diapositive"
               aria-label={`${i + 1} sur ${count}`}
               aria-hidden={!isActive}
@@ -376,7 +377,7 @@ export function HeroSlider({
                   </div>
                 </div>
               </div>
-            </article>
+            </div>
           );
         })}
       </div>

@@ -7,7 +7,7 @@ import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { MobileNav } from '../components/MobileNav';
 import {
-  ArrowRight, ArrowUpRight, Facebook, Instagram, Youtube, X, Play, Image as ImageIcon, Mic,
+  ArrowRight, ArrowUpRight, Facebook, Youtube, X, Play, Image as ImageIcon, Mic,
 } from '../lib/icons';
 import type { Page } from '../lib/navigation';
 import { CHURCH } from '../lib/church';
@@ -15,7 +15,7 @@ import { TEACHINGS_ARCHIVE, YOUTUBE_CHANNEL } from '../lib/teachings';
 import { imageSrcSet } from '../lib/images';
 import { db, isSupabaseConfigured, buildContentMap, buildSettingsMap, getContent } from '../lib/supabase';
 import { DEFAULT_GALLERY, type GalleryPhoto } from '../lib/gallery';
-import { useFacebookFeed } from '../lib/facebookFeed';
+import { facebookImage, useFacebookFeed } from '../lib/facebookFeed';
 import { featuredSocialLinks } from '../lib/socials';
 
 interface MediaPageProps {
@@ -135,7 +135,7 @@ export function MediaPage({ onNavigate }: MediaPageProps) {
   const galleryView = useMemo<GalleryPhoto[]>(() => {
     const fromFacebook = facebookPhotos
       .map((photo) => ({
-        src: photo.image || photo.thumbnail,
+        src: facebookImage(photo.image || photo.thumbnail),
         alt: photo.caption || "Photo publiée par l'Église La Conquête",
         caption: photo.caption || 'La Conquête',
       }))

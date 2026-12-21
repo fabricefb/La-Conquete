@@ -142,7 +142,20 @@ function createFeedLoader(endpoint: string, cacheKey: string) {
   return { load, useFeed };
 }
 
-const churchFeed = createFeedLoader('/api/facebook-feed', 'lc-facebook-feed-v2');
+/* Les images Facebook passent par notre proxy : pas de requête directe vers
+   fbcdn, pas de fuite de l'IP des visiteurs vers Meta, et cache mutualisé. */
+export function facebookImage(url: string | null | undefined): string {
+  if (!url) return '';
+  try {
+    const parsed = new URL(url, window.location.origin);
+    if (!/(^|\.)fbcdn\.net$|(^|\.)fbsbx\.com$/i.test(parsed.hostname)) return url;
+    return `/api/fb-image?url=${encodeURIComponent(parsed.toString())}`;
+  } catch {
+    return url;
+  }
+}
+
+const churchFeed = createFeedLoader('/api/facebook-feed', 'lc-facebook-feed-v3');
 
 export const loadFacebookFeed = churchFeed.load;
 export const useFacebookFeed = churchFeed.useFeed;

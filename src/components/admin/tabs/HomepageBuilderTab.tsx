@@ -10,8 +10,8 @@ import { useAdminAccess } from '../../../contexts/AdminAccessContext';
 import {
   Eye, Palette, LayoutDashboard, Clock, Sparkles, Radio, BookOpen,
   Star, Compass, Quote, Users, MessageSquare, Newspaper,
-  Heart, Mail, Flame, FileText, Image, Video, Calendar, MapPin, ChevronLeft,
-  Plus, Trash2, ImageIcon, Monitor,
+  Heart, Flame, FileText, Image, Video, Calendar, MapPin, ChevronLeft,
+  Trash2, ImageIcon, Monitor,
 } from 'lucide-react';
 import { saveSectionColors, loadSectionColors } from '../../../lib/hooks/useSectionColors';
 import ImageUpload from '../ImageUpload';

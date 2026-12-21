@@ -1,11 +1,11 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
 import { db } from '../lib/supabase';
 import {
-  Calendar, MapPin, Phone, User, Plus, Search, AlertTriangle, CheckCircle,
-  X, Clock, Eye, ChevronRight, Filter, Home, BookOpen, Heart, Shield, Bell,
+  Calendar, MapPin, Phone, User, Plus, AlertTriangle, CheckCircle,
+  X, Clock, Eye, ChevronRight, Filter, Home, Heart, Shield, Bell,
   ArrowRight, Star, Users, MessageSquare,
 } from '../lib/icons';
 import type { Page } from '../lib/navigation';

@@ -4,7 +4,7 @@ import { useToast } from '../../../contexts/ToastContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import {
   Plus, Trash2, Save, X, Loader2, Clock, MapPin, Users, CheckCircle2,
-  XCircle, ChevronDown, ChevronRight, Calendar, Filter, Eye
+  ChevronDown, ChevronRight, Calendar, Filter
 } from 'lucide-react';
 import type { Creneau, CreneauResponse, CreneauType, CreneauStatus, CreneauResponseStatus } from '../../../types';
 

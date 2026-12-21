@@ -209,7 +209,7 @@ export function PrayerTestimony() {
 
                 <div>
                   <label htmlFor="prayer-email" className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                    E-mail <span className="font-normal normal-case tracking-normal text-muted/60">(facultatif)</span>
+                    E-mail <span className="font-normal normal-case tracking-normal text-muted">(facultatif)</span>
                   </label>
                   <input
                     id="prayer-email"

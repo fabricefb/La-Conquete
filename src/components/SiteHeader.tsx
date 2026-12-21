@@ -4,18 +4,14 @@ import {
 } from '../lib/icons';
 import { useAuth } from '../contexts/AuthContext';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
-import { useLiveStatus } from '../lib/hooks/useLiveStatus';
 import { getFullRoleLabel, getRoleBadgeClass } from '../lib/permissions';
 import type { Page } from '../lib/navigation';
 import { ThemeToggle } from './ThemeToggle';
 import { db, buildSettingsMap, isSupabaseConfigured } from '../lib/supabase';
-import { CHURCH } from '../lib/church';
 import { resolveMenu } from '../lib/siteMenu';
 import type { MenuItem, MenuLink } from '../lib/siteMenu';
 
 import { resolveLogo } from '../lib/brand';
-
-const ADMIN_PAGES: Page[] = ['admin', 'dashboard', 'pastoral', 'reports', 'communication', 'crm', 'annonces', 'communiques'];
 
 /** Build compact display name for logged-in user: "FirstName emailSuffix" */
 function getLoggedInDisplayName(profile: any): string {
@@ -30,46 +26,6 @@ function getLoggedInDisplayName(profile: any): string {
       ? emailLocal.slice(firstName.length)
       : '';
   return suffix ? `${firstName} ${suffix}` : firstName;
-}
-
-/* ─── Live Indicators ──────────────────────────────────────────── */
-
-function LiveIndicators() {
-  const { youtube, facebook } = useLiveStatus();
-  if (!youtube && !facebook) return null;
-
-  // La chaîne n'est liée que si elle est configurée ; on ne fabrique pas d'URL.
-  const youtubeChannelId = import.meta.env.VITE_YOUTUBE_CHANNEL_ID as string | undefined;
-  const youtubeUrl = youtubeChannelId ? `https://www.youtube.com/channel/${youtubeChannelId}` : '';
-
-  return (
-    <div className="flex items-center gap-3">
-      {youtube && youtubeUrl && (
-        <a
-          href={youtubeUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-1.5 text-[11px] font-semibold text-red-400 hover:text-red-300 transition-colors"
-          title="En direct sur YouTube"
-        >
-          <span className="live-dot" />
-          <span className="hidden lg:inline">EN DIRECT</span>
-        </a>
-      )}
-      {facebook && (
-        <a
-          href={CHURCH.social.facebook}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-1.5 text-[11px] font-semibold text-blue-400 hover:text-blue-300 transition-colors"
-          title="En direct sur Facebook"
-        >
-          <span className="live-dot" style={{ background: '#3B82F6' }} />
-          <span className="hidden lg:inline">LIVE</span>
-        </a>
-      )}
-    </div>
-  );
 }
 
 /* ═══════════════════════════════════════════════════════════════════

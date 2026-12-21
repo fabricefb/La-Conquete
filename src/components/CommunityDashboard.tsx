@@ -50,7 +50,7 @@ const DEMO_ACTIVITIES: Activity[] = [
    ═══════════════════════════════════════════════════════════════════ */
 export function CommunityDashboard() {
   const [stats, setStats] = useState<StatCard[]>(DEMO_STATS);
-  const [attendance, setAttendance] = useState(DEMO_ATTENDANCE);
+  const [attendance] = useState(DEMO_ATTENDANCE);
   const [activities, setActivities] = useState<Activity[]>(DEMO_ACTIVITIES);
   const [loading, setLoading] = useState(true);
 
@@ -99,8 +99,6 @@ export function CommunityDashboard() {
 
     fetchData();
   }, []);
-
-  const maxAttendance = Math.max(...attendance.map(a => a.value), 1);
 
   return (
     <section className="w-full">

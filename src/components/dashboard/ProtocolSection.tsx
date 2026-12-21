@@ -130,10 +130,9 @@ function formatDate(iso: string): string {
    Component
    ═══════════════════════════════════════════════════════════════════ */
 
-export function ProtocolSection({ accentColor }: ProtocolSectionProps) {
+export function ProtocolSection(_props: ProtocolSectionProps) {
   const { user, profile } = useAuth();
   const { addToast } = useToast();
-  const accent = accentColor || '#c8a84e';
 
   /* ── Accordion state ───────────────────────────────────────────── */
   const [openSections, setOpenSections] = useState<Set<SubAccordion>>(new Set<SubAccordion>(['report']));
@@ -258,7 +257,6 @@ export function ProtocolSection({ accentColor }: ProtocolSectionProps) {
   const handleSubmitReport = async () => {
     if (!user) return;
     setSubmittingReport(true);
-    const total = reportForm.men_count + reportForm.women_count + reportForm.children_count;
     try {
       const { error } = await supabase.from('cult_reports').insert({
         user_id: user.id,

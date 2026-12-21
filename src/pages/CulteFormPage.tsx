@@ -1,17 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
-import { supabase } from '../lib/supabase';
+import { loadWorshipForm, submitWorshipOratorForm, submitWorshipPresidentForm } from '../lib/publicForms';
 import {
   Church, Loader2, CheckCircle, AlertCircle, Plus, Trash2,
   ChevronUp, ChevronDown, Send, BookOpen, Mic, User,
-  Info, ArrowLeft, AlertTriangle, Clock, MessageSquare, Eye,
+  Info, AlertTriangle, Clock, MessageSquare, Eye,
 } from '../lib/icons';
 import { BIBLE_BOOKS, ORDER_ITEM_TYPES, SERVICE_TYPE_LABELS, WORSHIP_TYPE_CONFIGS, isTableNotFoundError, formatDate, formatTime, getDeadlineInfo, enrichWithDeadline } from '../components/admin/tabs/PlanificationTab';
 import { openWhatsApp } from '../lib/whatsapp';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
 import { resolveLogo } from '../lib/brand';
 import type {
-  WorshipFormLink, WorshipService, WorshipOratorForm, WorshipOratorPoint,
-  WorshipOrderItem, WorshipOrderItemType, WorshipFormRecommendation,
+  WorshipFormLink, WorshipService, WorshipOratorForm,
+  WorshipOrderItem, WorshipFormRecommendation,
 } from '../types';
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -19,7 +19,11 @@ import type {
    ═══════════════════════════════════════════════════════════════════ */
 
 const ORATOR_POINT_FIELDS = { title: '', description: '' };
-const DEFAULT_ORDER_ITEM = (pos: number): Omit<WorshipOrderItem, 'id' | 'service_id' | 'created_at'> => ({
+type OrderItemDraft = Omit<WorshipOrderItem, 'id' | 'service_id' | 'created_at' | 'custom_label' | 'notes'> & {
+  custom_label: string;
+  notes: string;
+};
+const DEFAULT_ORDER_ITEM = (pos: number): OrderItemDraft => ({
   item_type: 'louange', custom_label: '', notes: '', duration_minutes: 10, position: pos,
 });
 
@@ -59,12 +63,11 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
   const [remarks, setRemarks] = useState('');
   const [points, setPoints] = useState<typeof ORATOR_POINT_FIELDS[]>([{ ...ORATOR_POINT_FIELDS }]);
   const [existingForm, setExistingForm] = useState<WorshipOratorForm | null>(null);
-  const [existingPoints, setExistingPoints] = useState<WorshipOratorPoint[]>([]);
   const [oratorRecommendations, setOratorRecommendations] = useState<WorshipFormRecommendation[]>([]);
 
   // President order state
   const [presidentName, setPresidentName] = useState('');
-  const [orderItems, setOrderItems] = useState<(typeof DEFAULT_ORDER_ITEM extends infer T ? T : never)[]>([DEFAULT_ORDER_ITEM(0)]);
+  const [orderItems, setOrderItems] = useState<OrderItemDraft[]>([DEFAULT_ORDER_ITEM(0)]);
   const [existingOrder, setExistingOrder] = useState<WorshipOrderItem[]>([]);
 
   const [submitting, setSubmitting] = useState(false);
@@ -74,7 +77,6 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
 
   /* ── Send form content via WhatsApp ── */
   const sendViaWhatsApp = () => {
-    const BASE_URL = typeof window !== 'undefined' ? window.location.origin : '';
     let message = '';
     if (isOrator) {
       message = `*FORMULAIRE ORATEUR*\n`;
@@ -118,52 +120,27 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
     setLoading(true);
     setError(null);
     try {
-      // 1. Get link by token
-      const { data: linkData, error: linkErr } = await supabase
-        .from('worship_form_links')
-        .select('*')
-        .eq('token', token)
-        .single();
-
-      if (linkErr || !linkData) {
+      // Lien + culte + formulaire existant, via RPC sécurisée (repli direct
+      // tant que la migration 20261214000000 n'est pas appliquée).
+      const bundle = await loadWorshipForm(token);
+      if (!bundle) {
         setError('Lien invalide ou introuvable.');
-        setLoading(false);
         return;
       }
 
-      setLink(linkData as WorshipFormLink);
+      const linkData = bundle.link;
+      setLink(linkData);
 
-      // 2. Get service
-      const { data: svcData } = await supabase
-        .from('worship_services')
-        .select('id,date,time,type,orator_name,president_name,status,notes,created_by,is_delayed,delayed_at,delayed_minutes,created_at,updated_at')
-        .eq('id', linkData.service_id)
-        .single();
-
-      if (!svcData) {
-        setError('Service introuvable. Contactez le département média.');
-        setLoading(false);
-        return;
-      }
-
-      const svc = enrichWithDeadline(svcData as WorshipService);
+      const svc = enrichWithDeadline(bundle.service);
       setService(svc);
 
-      // Un formulaire déjà soumis reste modifiable par son auteur,
-      // même si le lien a expiré ou si la date limite est passée.
-      let submitted = false;
-
-      // 3. Load existing data based on type
+      // Gates — bloquantes dans tous les cas, y compris pour une mise à jour :
+      // la date limite et l'expiration du lien sont définitives (le serveur
+      // les vérifie aussi à chaque soumission).
       if (linkData.link_type === 'orator') {
-        const { data: formData } = await supabase
-          .from('worship_orator_forms')
-          .select('*')
-          .eq('service_id', linkData.service_id)
-          .single();
-
+        const formData = bundle.existingForm;
         if (formData) {
-          submitted = true;
-          setExistingForm(formData as WorshipOratorForm);
+          setExistingForm(formData);
           setOratorName(formData.orator_name || '');
           setTheme(formData.theme || '');
           setSubTheme(formData.sub_theme || '');
@@ -175,42 +152,19 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
           setSummary(formData.summary || '');
           setRemarks(formData.remarks || '');
 
-          // Load points
-          const { data: ptsData } = await supabase
-            .from('worship_orator_points')
-            .select('*')
-            .eq('form_id', formData.id)
-            .order('position');
-
-          if (ptsData && ptsData.length > 0) {
-            const pts = ptsData as WorshipOratorPoint[];
-            setExistingPoints(pts);
-            setPoints(pts.map(p => ({ title: p.title, description: p.description || '' })));
+          if (bundle.points.length > 0) {
+            setPoints(bundle.points.map(p => ({ title: p.title, description: p.description || '' })));
           }
 
-          // Recommandations destinées à l'orateur (visibles sur son lien)
-          const { data: recoData } = await supabase
-            .from('worship_form_recommendations')
-            .select('*')
-            .eq('form_id', formData.id)
-            .eq('target', 'orator')
-            .order('created_at', { ascending: true });
-          if (recoData) setOratorRecommendations(recoData as WorshipFormRecommendation[]);
+          setOratorRecommendations(bundle.recommendations);
         } else {
-          setOratorName(svcData?.orator_name || '');
+          setOratorName(svc.orator_name || '');
         }
       } else {
         // President
-        const { data: orderData } = await supabase
-          .from('worship_order_items')
-          .select('*')
-          .eq('service_id', linkData.service_id)
-          .order('position');
-
-        if (orderData && orderData.length > 0) {
-          const items = orderData as WorshipOrderItem[];
-          setExistingOrder(items);
-          setOrderItems(items.map(i => ({
+        if (bundle.orderItems.length > 0) {
+          setExistingOrder(bundle.orderItems);
+          setOrderItems(bundle.orderItems.map(i => ({
             item_type: i.item_type,
             custom_label: i.custom_label || '',
             notes: i.notes || '',
@@ -218,13 +172,13 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
             position: i.position,
           })));
         } else {
-          setPresidentName(svcData?.president_name || '');
+          setPresidentName(svc.president_name || '');
         }
       }
 
-      // 4. Gates — bloquantes uniquement si rien n'a encore été soumis
+      // 4. Gates — bloquantes (le lien et la date limite sont définitifs)
       const linkExpired = !!linkData.expires_at && new Date(linkData.expires_at) < new Date();
-      if (linkExpired && !submitted) {
+      if (linkExpired) {
         setError('Ce lien a expiré. Contactez le département média.');
         return;
       }
@@ -232,7 +186,7 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
       if (svc.form_deadline_at) {
         const dlInfo = getDeadlineInfo(svc.form_deadline_at);
         setDeadlineInfo(dlInfo);
-        if (dlInfo.isExpired && !submitted) {
+        if (dlInfo.isExpired) {
           setDeadlineExpired(true);
           setError(`La date limite pour soumettre ce formulaire est expirée (12h avant le culte).${svc.is_delayed ? ' Le culte est en retard, mais la deadline a déjà été repoussée.' : ''} Contactez le département média.`);
           return;
@@ -242,7 +196,7 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
       if (isTableNotFoundError(err)) {
         setError('Module en cours de configuration. Veuillez réessayer plus tard.');
       } else {
-        setError('Une erreur est survenue. Veuillez réessayer.');
+        setError(err instanceof Error ? err.message : 'Une erreur est survenue. Veuillez réessayer.');
       }
     } finally {
       setLoading(false);
@@ -276,66 +230,27 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
     setSubmitting(true);
     setError(null);
     try {
-      let formId = existingForm?.id;
       const allVerses = [bibleVerses, ...extraVerses]
         .map((v) => v.trim())
         .filter(Boolean)
         .join('; ');
 
-      // Upsert orator form
-      const { data: formData, error: formErr } = await supabase
-        .from('worship_orator_forms')
-        .upsert({
-          id: formId || undefined,
-          service_id: link.service_id,
-          orator_name: oratorName.trim(),
-          theme: theme.trim(),
-          sub_theme: subTheme.trim() || null,
-          bible_book: bibleBook || null,
-          bible_chapter: bibleChapter || null,
-          bible_verses: allVerses || null,
-          summary: summary.trim() || null,
-          remarks: remarks.trim() || null,
-          status: 'submitted',
-          submitted_at: new Date().toISOString(),
-        }, { onConflict: 'id' })
-        .select()
-        .single();
-
-      if (formErr) throw formErr;
-      formId = formData.id;
-
-      // Delete old points
-      if (existingForm) {
-        await supabase.from('worship_orator_points').delete().eq('form_id', formId);
-      }
-
-      // Insert new points
-      const ptsToInsert = points
-        .filter(p => p.title.trim())
-        .map((p, i) => ({
-          form_id: formId,
-          title: p.title.trim(),
-          description: p.description.trim() || null,
-          position: i,
-        }));
-
-      if (ptsToInsert.length > 0) {
-        await supabase.from('worship_orator_points').insert(ptsToInsert);
-      }
-
-      // Update service status
-      await supabase.from('worship_services').update({
-        status: 'orator_submitted',
-        orator_name: oratorName.trim(),
-      }).eq('id', link.service_id);
-
-      // Mark link as used
-      await supabase.from('worship_form_links').update({ is_used: true }).eq('id', link.id);
+      // Soumission via RPC sécurisée (validation, expiration et deadline
+      // contrôlées côté serveur ; repli direct avant migration).
+      const result = await submitWorshipOratorForm(token, {
+        oratorName: oratorName.trim(),
+        theme: theme.trim(),
+        subTheme: subTheme.trim() || null,
+        bibleBook: bibleBook || null,
+        bibleChapter: bibleChapter || null,
+        bibleVerses: allVerses || null,
+        summary: summary.trim() || null,
+        remarks: remarks.trim() || null,
+        points,
+      });
 
       // Update local state (optimistic — no reload)
-      setExistingForm({ ...formData, status: 'submitted', submitted_at: new Date().toISOString() } as WorshipOratorForm);
-      setExistingPoints(ptsToInsert.map((p, i) => ({ id: `local_${i}`, form_id: formData.id, title: p.title, description: p.description || '', position: i, created_at: '' })) as WorshipOratorPoint[]);
+      setExistingForm(result.form);
       setUpdated(!!existingForm);
       setSuccess(true);
       setError(null);
@@ -356,51 +271,29 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
     setSubmitting(true);
     setError(null);
     try {
-      // Delete old items
-      await supabase.from('worship_order_items').delete().eq('service_id', link.service_id);
-
-      // Insert new order
-      const itemsToInsert = orderItems.map((item, i) => ({
-        service_id: link.service_id,
-        item_type: item.item_type,
-        custom_label: item.custom_label.trim() || null,
-        notes: item.notes.trim() || null,
-        duration_minutes: item.duration_minutes || 10,
-        position: i,
-      }));
-
-      if (itemsToInsert.length > 0) {
-        await supabase.from('worship_order_items').insert(itemsToInsert);
-      }
-
-      // Update service status
-      await supabase.from('worship_services').update({
-        status: 'president_submitted',
-        president_name: presidentName.trim() || service.president_name,
-      }).eq('id', link.service_id);
-
-      // Mark link as used
-      await supabase.from('worship_form_links').update({ is_used: true }).eq('id', link.id);
+      // Soumission via RPC sécurisée (validation item_type/durées côté serveur).
+      const result = await submitWorshipPresidentForm(token, {
+        presidentName: presidentName.trim() || service.president_name || '',
+        items: orderItems.map((item) => ({
+          item_type: item.item_type,
+          custom_label: item.custom_label.trim() || null,
+          notes: item.notes.trim() || null,
+          duration_minutes: item.duration_minutes || 10,
+        })),
+      });
 
       // Update local state (optimistic — no reload)
-      const savedItems = itemsToInsert.map((item, i) => ({
-        id: `local_${i}`,
-        service_id: link.service_id,
-        item_type: item.item_type,
-        custom_label: item.custom_label,
-        notes: item.notes,
-        duration_minutes: item.duration_minutes,
-        position: i,
-        created_at: '',
-      })) as WorshipOrderItem[];
-      setExistingOrder(savedItems);
-      setOrderItems(savedItems.map(i => ({
-        item_type: i.item_type,
-        custom_label: i.custom_label || '',
-        notes: i.notes || '',
-        duration_minutes: i.duration_minutes,
-        position: i.position,
-      })));
+      const savedItems = result.items;
+      if (savedItems.length > 0) {
+        setExistingOrder(savedItems);
+        setOrderItems(savedItems.map(i => ({
+          item_type: i.item_type,
+          custom_label: i.custom_label || '',
+          notes: i.notes || '',
+          duration_minutes: i.duration_minutes,
+          position: i.position,
+        })));
+      }
       setSuccess(true);
       setError(null);
     } catch (err: any) {
@@ -696,9 +589,7 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
         </div>
 
         <div className="space-y-2">
-          {orderItems.map((item, idx) => {
-            const typeLabel = ORDER_ITEM_TYPES.find(t => t.value === item.item_type)?.label || '';
-            return (
+          {orderItems.map((item, idx) => (
               <div key={idx} className="bg-white/3 rounded-xl p-3 border border-line/20 space-y-2">
                 <div className="flex items-center gap-2">
                   {/* Reorder buttons */}
@@ -749,8 +640,7 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
                   placeholder="Notes ou détails (optionnel)"
                   className="input-surface w-full rounded-lg px-3 py-2 text-xs text-cream placeholder:text-muted/50" />
               </div>
-            );
-          })}
+          ))}
         </div>
       </div>
 

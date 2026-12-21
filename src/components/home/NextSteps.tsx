@@ -60,7 +60,7 @@ export function NextSteps({ onNavigate, onOpenAuth, onPrayer }: NextStepsProps) 
               key={num}
               className="group relative flex h-full flex-col bg-bg p-6 transition-colors duration-300 hover:bg-bg-card sm:p-8"
             >
-              <span className="font-hero text-5xl leading-none text-evangile-600/35">{num}</span>
+              <span className="font-hero text-5xl leading-none text-evangile-400/80">{num}</span>
               <span className="mt-5 h-px w-10 bg-evangile-600" />
               <h3 className="card-title mt-5">{title}</h3>
               <p className="mt-3 flex-1 text-sm leading-relaxed text-muted">{description}</p>

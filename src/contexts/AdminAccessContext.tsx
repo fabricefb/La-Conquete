@@ -12,7 +12,9 @@ interface AdminAccess {
   isFullAdmin: boolean;
 }
 
-const Ctx = createContext<AdminAccess>({ isFullAdmin: true });
+/* Fail-closed : tant que le fournisseur n'a pas fourni la valeur réelle,
+   on refuse les actions réservées à l'administration complète. */
+const Ctx = createContext<AdminAccess>({ isFullAdmin: false });
 
 export function AdminAccessProvider({ isFullAdmin, children }: { isFullAdmin: boolean; children: React.ReactNode }) {
   return <Ctx.Provider value={{ isFullAdmin }}>{children}</Ctx.Provider>;

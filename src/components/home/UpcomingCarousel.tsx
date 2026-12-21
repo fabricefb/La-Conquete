@@ -4,6 +4,7 @@ import { CHURCH } from '../../lib/church';
 import { useServiceTimes } from '../../lib/hooks/useServiceTimes';
 import type { ServiceTime } from '../../lib/services';
 import { imageSrcSet } from '../../lib/images';
+import { isMarathonActive } from '../../lib/events';
 import type { Page } from '../../lib/navigation';
 import type { ChurchEvent } from '../../types';
 
@@ -113,7 +114,15 @@ export function UpcomingCarousel({ events, agenda, serviceImages = {}, serviceCt
     page: 'events',
   };
 
-  const slides = [featured, ...upcoming.map(eventToSlide), ...weeklySlides(serviceTimes, serviceImages, serviceCtas)];
+  /* Si le back-office a encore « Marathon » comme événement à la une alors
+     que la campagne est terminée, on l'écarte au profit de l'agenda réel. */
+  const featuredIsStale = /marathon/i.test(agenda.featuredTitle) && !isMarathonActive();
+
+  const slides = [
+    ...(featuredIsStale ? [] : [featured]),
+    ...upcoming.map(eventToSlide),
+    ...weeklySlides(serviceTimes, serviceImages, serviceCtas),
+  ];
 
   const go = (next: number) => {
     setIndex(((next % slides.length) + slides.length) % slides.length);
@@ -195,6 +204,7 @@ export function UpcomingCarousel({ events, agenda, serviceImages = {}, serviceCt
                   alt=""
                   className="photo-claro-strong absolute inset-0 h-full w-full object-cover"
                   loading={i === 0 ? 'eager' : 'lazy'}
+                  {...{ fetchpriority: i === 0 ? 'high' : 'low' }}
                   decoding="async"
                 />
                 <div className="absolute inset-0 bg-gradient-to-r from-ink-950/95 via-ink-950/70 to-ink-950/20" />

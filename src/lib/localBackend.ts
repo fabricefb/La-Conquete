@@ -668,11 +668,17 @@ export class LocalQuery<T = unknown> implements PromiseLike<LocalResult<T>> {
         }
 
         if (this.action === 'update') {
-          const changes = this.payload ?? {};
+          const changes: LocalRow = Array.isArray(this.payload)
+            ? (this.payload[0] ?? {})
+            : (this.payload ?? {});
           const updated: LocalRow[] = [];
           for (const row of existing) {
             if (!this.matches(row)) continue;
-            Object.assign(row, changes, { updated_at: changes.updated_at ?? new Date().toISOString() });
+            if (typeof changes.updated_at === 'string') {
+              Object.assign(row, changes);
+            } else {
+              Object.assign(row, changes, { updated_at: new Date().toISOString() });
+            }
             updated.push(row);
           }
           return this.returnRows || this.singleMode !== 'none'

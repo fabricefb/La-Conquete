@@ -3,7 +3,7 @@ import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { useAdminAccess } from '../../../contexts/AdminAccessContext';
-import { Trash2, Mail, Eye, Phone, User, CheckCircle, Clock, MessageSquare, Search, X } from 'lucide-react';
+import { Trash2, Mail, Eye, Phone, CheckCircle, Clock, MessageSquare, Search, X } from 'lucide-react';
 
 interface ContactMessage {
   id: string;

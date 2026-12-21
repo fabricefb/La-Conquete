@@ -142,7 +142,7 @@ export function applyPalette(style: CSSStyleDeclaration, settings: Partial<Theme
     const primary = hexToRgb(settings.primary_color);
     if (primary) {
       style.setProperty('--custom-primary-rgb', rgbTriplet(primary));
-      style.setProperty('--custom-primary-soft-rgb', tint(primary, 0.22));
+      style.setProperty('--custom-primary-soft-rgb', tint(primary, 0.28));
     }
   }
 

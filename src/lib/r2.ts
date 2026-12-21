@@ -78,6 +78,26 @@ export function extractR2Path(url: string): string | null {
   }
 }
 
+/* Politique d'upload commune (Supabase Storage et R2) : uniquement des
+   médias raster ou vidéos, extension déduite du type MIME déclaré — jamais
+   du nom de fichier fourni (exclut HTML/SVG/JS servis depuis le site). */
+const UPLOAD_MIME_TO_EXTENSION: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/avif': 'avif',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+};
+
+export function extensionForMime(mime: string): string | null {
+  return UPLOAD_MIME_TO_EXTENSION[(mime || '').toLowerCase()] ?? null;
+}
+
+export const UPLOAD_TYPE_ERROR =
+  'Type de fichier non autorisé (images JPEG, PNG, WebP, GIF, AVIF ou vidéos MP4, WebM uniquement).';
+
 // ─── Presigned URL upload (for future Worker proxy) ────────────
 
 /**
@@ -105,8 +125,11 @@ export async function uploadToR2(
     );
   }
 
+  const mime = (file.type || '').toLowerCase();
+  const ext = extensionForMime(mime);
+  if (!ext) throw new Error(UPLOAD_TYPE_ERROR);
+
   // Step 1: Get presigned URL from Worker
-  const ext = file.name.split('.').pop() ?? 'jpg';
   const fileName = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
 
   const presignResponse = await fetch(`${workerUrl}/presign`, {
@@ -114,7 +137,7 @@ export async function uploadToR2(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       fileName,
-      contentType: file.type,
+      contentType: mime,
     }),
   });
 
@@ -128,7 +151,7 @@ export async function uploadToR2(
   const uploadResponse = await fetch(uploadUrl, {
     method: 'PUT',
     body: file,
-    headers: { 'Content-Type': file.type },
+    headers: { 'Content-Type': mime },
   });
 
   if (!uploadResponse.ok) {

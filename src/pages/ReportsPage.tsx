@@ -4,10 +4,10 @@ import { useToast } from '../contexts/ToastContext';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
 import { db, supabase } from '../lib/supabase';
 import {
-  BarChart3, FileText, Plus, Search, Download,
+  BarChart3, FileText, Plus,
   TrendingUp, TrendingDown, Users, BookOpen, Heart,
   DollarSign, MapPin, Calendar, Filter, CheckCircle,
-  X, Eye, ChevronDown, Save, Send,
+  X, ChevronDown, Save, Send,
 } from '../lib/icons';
 import type { Page } from '../lib/navigation';
 import type { MissionReport, MissionFinance, ImpactCounter, ChurchEvent } from '../types';
@@ -168,7 +168,7 @@ const emptyFinanceForm = {
 export function ReportsPage({ onNavigate }: ReportsPageProps) {
   const { user, profile } = useAuth();
   const { addToast } = useToast();
-  const { themeSettings, colorMode, toggleColorMode } = useDynamicTheme();
+  const { colorMode, toggleColorMode } = useDynamicTheme();
 
   // ── Data ────────────────────────────────────────────────
   const [counters, setCounters] = useState<ImpactCounter[]>([]);
@@ -178,7 +178,7 @@ export function ReportsPage({ onNavigate }: ReportsPageProps) {
 
   // ── UI state ────────────────────────────────────────────
   const [period, setPeriod] = useState<PeriodKey>('mois');
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [showReportForm, setShowReportForm] = useState(false);
   const [showFinanceForm, setShowFinanceForm] = useState(false);
   const [expandedReport, setExpandedReport] = useState<string | null>(null);

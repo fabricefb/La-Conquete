@@ -90,6 +90,14 @@ function firstLine(value: string, max = 120): string {
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
 }
 
+/* Publications de démonstration ou de test parfois laissées sur la Page :
+   elles ne doivent jamais apparaître sur le site public. */
+const TEST_CONTENT = /\b(test|tests|essai|dummy|lorem ipsum|hello world|ceci est un test|exemple de publication)\b/i;
+
+function isTestContent(...values: string[]): boolean {
+  return values.some((value) => TEST_CONTENT.test(value));
+}
+
 function publishedDay(node: GraphNode): string {
   return text(node.created_time || node.creation_time).slice(0, 10);
 }
@@ -132,6 +140,7 @@ export function normalizeFacebookVideos(
     const id = text(node.id);
     if (!id) return [];
     const description = text(node.description);
+    if (isTestContent(text(node.title), description)) return [];
     return [
       {
         id,
@@ -171,13 +180,15 @@ export function normalizeFacebookPhotos(json: GraphResponse | null): FacebookFee
   return data.flatMap((node) => {
     const id = text(node.id);
     if (!id) return [];
+    const caption = photoCaption(node);
+    if (isTestContent(caption)) return [];
     const image = pickPhotoSize(node.images, 960);
     const thumbnail = pickPhotoSize(node.images, 480) || image || text(node.picture);
     if (!image && !thumbnail) return [];
     return [
       {
         id,
-        caption: photoCaption(node),
+        caption,
         publishedAt: publishedDay(node),
         thumbnail,
         image: image || thumbnail,
@@ -200,7 +211,7 @@ export function normalizeFacebookPosts(json: GraphResponse | null): FacebookFeed
   return data.flatMap((node) => {
     const id = text(node.id);
     const message = text(node.message).replace(/\s+/g, ' ');
-    if (!id || !message) return [];
+    if (!id || !message || isTestContent(message)) return [];
     return [
       {
         id,

@@ -10,4 +10,8 @@ skills/
 .env.development
 .github-env
 .local-admin/
+.wrangler/
 supabase/.temp/
+
+# Fichiers incrémentaux TypeScript
+*.tsbuildinfo

@@ -6,10 +6,13 @@
     <link rel="icon" type="image/png" sizes="512x512" href="/favicon-512.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@300..600,0..1&display=swap" rel="stylesheet" />
-    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Poppins:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://yltlpljqhjnescqufibx.supabase.co" crossorigin />
+    <link rel="dns-prefetch" href="https://yltlpljqhjnescqufibx.supabase.co" />
+    <!-- Polices auto-hébergées : plus de feuille de style tierce sur le chemin critique. -->
+    <link rel="preload" href="/fonts/bebas-neue-400-normal-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/poppins-400-normal-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/poppins-600-normal-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/fonts/fonts.css" />
     <meta name="theme-color" content="#0f2147">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Église Évangélique La Conquête — Lubumbashi, RDC</title>
@@ -104,19 +107,10 @@
         "publisher": { "@id": "https://la-conquete-eec.pages.dev/#church" }
       }
     </script>
-    <script>
-      (function(){try{var t=localStorage.getItem('la-conquete-theme');if(t!=='light')t='dark';document.documentElement.className='fr '+t;}catch(e){document.documentElement.className='fr dark';}})();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js').catch(() => {});
-        });
-      }
-    </script>
   </body>
 </html>

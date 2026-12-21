@@ -2,7 +2,7 @@ import {
   Eye, EyeOff, GripVertical, Palette,
   Image as ImageIcon, MapPin, ChevronDown, ChevronRight,
   BookOpen, Info, Lightbulb, AlertTriangle, Newspaper,
-  LayoutDashboard, FileText, Headphones, Zap, Radio, Shield,
+  LayoutDashboard, FileText, Zap, Radio, Shield,
 } from 'lucide-react';
 import { useState } from 'react';
 

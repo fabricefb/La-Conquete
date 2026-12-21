@@ -181,29 +181,6 @@ export function AudioPlayer() {
     }
   };
 
-  const seekTo = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const t = parseFloat(e.target.value);
-    if (audioRef.current) {
-      audioRef.current.currentTime = t;
-      setCurrentTime(t);
-    }
-  };
-
-  const changeVolume = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const v = parseFloat(e.target.value);
-    setVolume(v);
-    if (audioRef.current) {
-      audioRef.current.volume = v;
-      if (v === 0) {
-        audioRef.current.muted = true;
-        setMuted(true);
-      } else if (muted) {
-        audioRef.current.muted = false;
-        setMuted(false);
-      }
-    }
-  };
-
   const toggleMute = () => {
     const audio = audioRef.current;
     if (!audio) return;

@@ -269,13 +269,13 @@ html[style*="--custom-theme-active"] .section-label::before { background: var(--
 html[style*="--custom-theme-active"] .brand-line { background: linear-gradient(90deg, transparent, var(--custom-primary), transparent) !important; }
 
 html[style*="--custom-theme-active"] .btn-primary {
-  background: var(--custom-primary) !important;
+  background: color-mix(in srgb, var(--custom-primary) 80%, #000) !important;
   background-image: none !important;
   color: var(--text-on-primary-rgb, #fff) !important;
   border: none !important;
 }
 html[style*="--custom-theme-active"] .btn-primary:hover {
-  filter: brightness(1.15) !important;
+  filter: brightness(1.08) !important;
   box-shadow: 0 8px 24px rgba(0,0,0,0.2) !important;
 }
 
@@ -984,7 +984,7 @@ html[style*="--custom-body-font"] body {
 
   /* --- Boutons — angle droit, aplats francs, aucun rebond --- */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 bg-evangile-600 px-6 py-3 text-[12.5px] font-semibold text-white transition-[filter,background-color] duration-200 hover:brightness-110 active:brightness-95;
+    @apply inline-flex items-center justify-center gap-2 bg-evangile-650 px-6 py-3 text-[12.5px] font-semibold text-white transition-[filter,background-color] duration-200 hover:brightness-110 active:brightness-95;
     letter-spacing: 0.02em;
   }
 
@@ -1009,15 +1009,15 @@ html[style*="--custom-body-font"] body {
 
   /* --- Accent CTA button --- */
   .btn-accent {
-    @apply inline-flex items-center justify-center gap-2 bg-evangile-600 px-6 py-3 text-[12.5px] font-semibold text-white transition-[filter] duration-200 hover:brightness-110 active:brightness-95;
+    @apply inline-flex items-center justify-center gap-2 bg-evangile-650 px-6 py-3 text-[12.5px] font-semibold text-white transition-[filter] duration-200 hover:brightness-110 active:brightness-95;
     letter-spacing: 0.02em;
   }
 
   /* --- Legacy aliases (gold → brand bleu) --- */
   .gold-text { background: linear-gradient(135deg, rgb(var(--accent-300-rgb)) 0%, rgb(var(--accent-500-rgb)) 40%, #E3221F 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
   .gold-line { background: linear-gradient(90deg, transparent, rgb(var(--accent-400-rgb)), transparent); }
-  .btn-gold { @apply inline-flex items-center justify-center gap-2 bg-evangile-600 px-6 py-3 text-[12.5px] font-semibold text-white transition-[filter] duration-200 hover:brightness-110 active:brightness-95; letter-spacing: 0.02em; }
-  .btn-ember { @apply inline-flex items-center justify-center gap-2 bg-evangile-600 px-6 py-3 text-[12.5px] font-semibold text-white transition-[filter] duration-200 hover:brightness-110 active:brightness-95; letter-spacing: 0.02em; }
+  .btn-gold { @apply inline-flex items-center justify-center gap-2 bg-evangile-650 px-6 py-3 text-[12.5px] font-semibold text-white transition-[filter] duration-200 hover:brightness-110 active:brightness-95; letter-spacing: 0.02em; }
+  .btn-ember { @apply inline-flex items-center justify-center gap-2 bg-evangile-650 px-6 py-3 text-[12.5px] font-semibold text-white transition-[filter] duration-200 hover:brightness-110 active:brightness-95; letter-spacing: 0.02em; }
 
   /* --- Input surface --- */
   .input-surface {

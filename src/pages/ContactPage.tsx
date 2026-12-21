@@ -60,6 +60,9 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
   });
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [website, setWebsite] = useState('');
+  const [formStartedAt, setFormStartedAt] = useState(() => Date.now());
 
   const SUBJECT_SUGGESTIONS = [
     'Demande de prière',
@@ -236,28 +239,76 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
   const handleSubmit = useCallback(
     async (e: FormEvent<HTMLFormElement>) => {
       e.preventDefault();
+      setFormError(null);
+
+      /* Champ piège + délai minimal : on fait croire aux robots que l'envoi
+         a réussi, sans écrire en base. */
+      if (website.trim() !== '' || Date.now() - formStartedAt < 1500) {
+        setSent(true);
+        return;
+      }
+
       setSending(true);
+      const subject = form.subject === 'Autre' ? form.customSubject : form.subject;
 
       try {
-        await db.submitContactMessage(
-          form.name,
-          form.phone,
-          form.email || null,
-          form.visitorType || null,
-          form.subject === 'Autre' ? form.customSubject : form.subject,
-          form.message,
-        );
+        let handled = false;
+
+        /* En production, le handler /api/contact filtre et limite le débit.
+           En développement (ou si la Function n'est pas déployée), on garde
+           l'insertion directe via le client Supabase. */
+        try {
+          const response = await fetch('/api/contact', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              name: form.name,
+              phone: form.phone,
+              email: form.email,
+              visitorType: form.visitorType,
+              subject,
+              message: form.message,
+              website,
+              startedAt: formStartedAt,
+            }),
+          });
+          const contentType = response.headers.get('content-type') || '';
+          if (contentType.includes('application/json')) {
+            const data = (await response.json().catch(() => ({}))) as { error?: string };
+            handled = true;
+            if (!response.ok) {
+              throw new Error(data.error || "L'envoi a échoué. Réessayez.");
+            }
+          }
+        } catch (error) {
+          if (handled) throw error;
+        }
+
+        if (!handled) {
+          await db.submitContactMessage(
+            form.name,
+            form.phone,
+            form.email || null,
+            form.visitorType || null,
+            subject,
+            form.message,
+          );
+        }
+
         setSent(true);
         addToast('Votre message a été envoyé avec succès !', 'success');
         setForm({ name: '', phone: '', email: '', visitorType: '', subject: '', customSubject: '', message: '' });
+        setWebsite('');
+        setFormStartedAt(Date.now());
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Une erreur est survenue.';
+        setFormError(message);
         addToast(`Erreur : ${message}`, 'error');
       } finally {
         setSending(false);
       }
     },
-    [form, addToast],
+    [form, addToast, website, formStartedAt],
   );
 
   const updateField = useCallback((field: string, value: string) => {
@@ -420,7 +471,7 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
                 <div className="rule mt-5 mb-6" />
 
                 {sent ? (
-                  <div className="py-12 text-center">
+                  <div className="py-12 text-center" role="status" aria-live="polite">
                     <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center bg-evangile-600 text-white">
                       <Send className="h-6 w-6" />
                     </div>
@@ -429,50 +480,69 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
                     </h3>
                     <p className="mt-2 text-muted">{successText}</p>
                     <button
-                      onClick={() => setSent(false)}
+                      onClick={() => {
+                        setSent(false);
+                        setFormError(null);
+                        setFormStartedAt(Date.now());
+                      }}
                       className="btn-ghost mt-6 text-sm px-5 py-2.5"
                     >
                       {anotherText}
                     </button>
                   </div>
                 ) : (
-                  <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-                    {/* Type de visiteur */}
-                    <div>
-                      <label className="mb-1.5 block text-xs font-medium text-muted">
-                        {visitorLabel} <span className="text-accent-400">*</span>
-                      </label>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <form
+                    onSubmit={handleSubmit}
+                    className="relative flex flex-col gap-4"
+                    aria-describedby={formError ? 'contact-form-error' : undefined}
+                  >
+                    {/* Type de visiteur — vrai groupe de radios pour les lecteurs d'écran */}
+                    <fieldset>
+                      <legend className="mb-1.5 block text-xs font-medium text-muted">
+                        {visitorLabel} <span className="text-accent-400" aria-hidden="true">*</span>
+                      </legend>
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {[
                           { val: 'nouveau', label: 'Nouveau' },
                           { val: 'visiteur', label: 'Visiteur' },
                           { val: 'membre', label: 'Membre' },
                           { val: 'autre', label: 'Autre' },
                         ].map(opt => (
-                          <button
+                          <label
                             key={opt.val}
-                            type="button"
-                            onClick={() => setForm(f => ({ ...f, visitorType: opt.val as typeof f.visitorType }))}
-                            className={`rounded-xl px-3 py-3 text-xs font-medium border transition-all ${
+                            className={`cursor-pointer rounded-xl border px-3 py-3 text-center text-xs font-medium transition-all ${
                               form.visitorType === opt.val
                                 ? 'border-accent-400/50 bg-accent-400/10 text-accent-400'
-                                : 'border-line text-muted hover:text-cream hover:border-white/20'
+                                : 'border-line text-muted hover:border-white/20 hover:text-cream'
                             }`}
                           >
+                            <input
+                              type="radio"
+                              name="visitorType"
+                              value={opt.val}
+                              checked={form.visitorType === opt.val}
+                              onChange={() => setForm(f => ({ ...f, visitorType: opt.val as typeof f.visitorType }))}
+                              className="sr-only"
+                              required
+                            />
                             {opt.label}
-                          </button>
+                          </label>
                         ))}
                       </div>
-                    </div>
+                    </fieldset>
 
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div>
-                        <label className="mb-1.5 block text-xs font-medium text-muted">
-                          {nameLabel} <span className="text-accent-400">*</span>
+                        <label htmlFor="contact-name" className="mb-1.5 block text-xs font-medium text-muted">
+                          {nameLabel} <span className="text-accent-400" aria-hidden="true">*</span>
                         </label>
                         <input
+                          id="contact-name"
+                          name="name"
                           type="text"
                           required
+                          autoComplete="name"
+                          maxLength={120}
                           value={form.name}
                           onChange={(e) => updateField('name', e.target.value)}
                           placeholder="Votre nom et prénom"
@@ -480,12 +550,17 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
                         />
                       </div>
                       <div>
-                        <label className="mb-1.5 block text-xs font-medium text-muted">
-                          {formPhoneLabel} <span className="text-accent-400">*</span>
+                        <label htmlFor="contact-phone" className="mb-1.5 block text-xs font-medium text-muted">
+                          {formPhoneLabel} <span className="text-accent-400" aria-hidden="true">*</span>
                         </label>
                         <input
+                          id="contact-phone"
+                          name="phone"
                           type="tel"
                           required
+                          autoComplete="tel"
+                          inputMode="tel"
+                          maxLength={40}
                           value={form.phone}
                           onChange={(e) => updateField('phone', e.target.value)}
                           placeholder={CHURCH.phone.display}
@@ -494,71 +569,103 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
                       </div>
                     </div>
                     <div>
-                      <label className="mb-1.5 block text-xs font-medium text-muted">
+                      <label htmlFor="contact-email" className="mb-1.5 block text-xs font-medium text-muted">
                         {formEmailLabel} <span className="text-muted/50">(optionnel)</span>
                       </label>
                       <input
+                        id="contact-email"
+                        name="email"
                         type="email"
+                        autoComplete="email"
+                        inputMode="email"
+                        maxLength={160}
                         value={form.email}
                         onChange={(e) => updateField('email', e.target.value)}
                         placeholder="vous@email.com"
                         className="input-surface w-full px-4 py-3 text-sm"
                       />
                     </div>
-                    {/* Sujets suggérés */}
+                    {/* Sujets suggérés + champ libre */}
                     <div>
-                      <label className="mb-1.5 block text-xs font-medium text-muted">
-                        {subjectLabel} <span className="text-accent-400">*</span>
+                      <label htmlFor="contact-subject" className="mb-1.5 block text-xs font-medium text-muted">
+                        {subjectLabel} <span className="text-accent-400" aria-hidden="true">*</span>
                       </label>
-                      <div className="flex flex-wrap gap-2 mb-2">
+                      <div className="mb-2 flex flex-wrap gap-2">
                         {subjectSuggestions.map(s => (
                           <button
                             key={s}
                             type="button"
-                            onClick={() => setForm(f => ({ ...f, subject: s }))}
-                            className={`rounded-lg px-3 py-2.5 text-xs font-medium border transition-all ${
+                            aria-pressed={form.subject === s}
+                            onClick={() => setForm(f => ({ ...f, subject: s, customSubject: s === 'Autre' ? '' : s }))}
+                            className={`rounded-lg border px-3 py-2.5 text-xs font-medium transition-all ${
                               form.subject === s
                                 ? 'border-accent-400/50 bg-accent-400/10 text-accent-400'
-                                : 'border-line text-muted hover:text-cream hover:border-white/20'
+                                : 'border-line text-muted hover:border-white/20 hover:text-cream'
                             }`}
                           >
                             {s}
                           </button>
                         ))}
                       </div>
-                      {(form.subject === 'Autre' || !form.subject) && (
-                        <input
-                          type="text"
-                          required={!form.subject || form.subject === 'Autre'}
-                          value={form.subject === 'Autre' ? form.customSubject : form.subject ? '' : form.customSubject}
-                          onChange={(e) => {
-                            if (form.subject === 'Autre') {
-                              setForm(f => ({ ...f, customSubject: e.target.value }));
-                            } else if (!form.subject) {
-                              setForm(f => ({ ...f, customSubject: e.target.value }));
-                            }
-                          }}
-                          placeholder={subjectPlaceholder}
-                          className="input-surface w-full px-4 py-3 text-sm"
-                        />
-                      )}
+                      <input
+                        id="contact-subject"
+                        name="subject"
+                        type="text"
+                        required
+                        autoComplete="off"
+                        maxLength={160}
+                        value={form.subject === 'Autre' ? form.customSubject : form.subject}
+                        onChange={(e) => setForm(f => ({ ...f, subject: e.target.value, customSubject: e.target.value }))}
+                        placeholder={subjectPlaceholder}
+                        className="input-surface w-full px-4 py-3 text-sm"
+                      />
                     </div>
                     <div>
-                      <label className="mb-1.5 block text-xs font-medium text-muted">
-                        {messageLabel} <span className="text-accent-400">*</span>
+                      <label htmlFor="contact-message" className="mb-1.5 block text-xs font-medium text-muted">
+                        {messageLabel} <span className="text-accent-400" aria-hidden="true">*</span>
                       </label>
                       <textarea
+                        id="contact-message"
+                        name="message"
                         required
                         rows={4}
+                        maxLength={5000}
+                        autoComplete="off"
                         value={form.message}
                         onChange={(e) => updateField('message', e.target.value)}
                         placeholder={messagePlaceholder}
                         className="input-surface w-full resize-none px-4 py-3 text-sm"
                       />
                     </div>
+
+                    {/* Champ piège : invisible pour les humains et les lecteurs d'écran */}
+                    <div className="absolute left-[-9999px] top-auto h-px w-px overflow-hidden" aria-hidden="true">
+                      <label htmlFor="contact-website">Site web</label>
+                      <input
+                        id="contact-website"
+                        name="website"
+                        type="text"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        value={website}
+                        onChange={(e) => setWebsite(e.target.value)}
+                      />
+                    </div>
+
+                    {formError && (
+                      <p
+                        id="contact-form-error"
+                        role="alert"
+                        className="border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm leading-relaxed text-red-300"
+                      >
+                        {formError}
+                      </p>
+                    )}
+
                     <button
                       type="submit"
                       disabled={sending}
+                      aria-busy={sending}
                       className="btn-primary self-start"
                     >
                       {sending ? (

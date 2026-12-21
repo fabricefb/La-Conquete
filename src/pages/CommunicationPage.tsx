@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
@@ -107,10 +107,6 @@ function formatDateShort(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('fr-FR', {
     day: 'numeric', month: 'short', year: 'numeric',
   });
-}
-
-function truncate(str: string, max: number): string {
-  return str.length > max ? str.slice(0, max) + '…' : str;
 }
 
 function getFileTypeIcon(fileType: string): React.FC<{ className?: string }> {
@@ -409,7 +405,7 @@ const EMPTY_MSG_FORM: MessageFormData = {
   title: '', content: '', channel: 'sms', target_type: 'all', target_label: 'Tous les membres', target_ids: [], scheduled_at: '',
 };
 
-function CommunicationTab({ profile, addToast, userDepts }: { profile: any; addToast: (msg: string, type: 'success' | 'error' | 'info') => void; userDepts: UserDeptMembership[] }) {
+function CommunicationTab({ addToast, userDepts }: { profile: any; addToast: (msg: string, type: 'success' | 'error' | 'info') => void; userDepts: UserDeptMembership[] }) {
   const [messages, setMessages] = useState<CommunicationMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -757,7 +753,7 @@ const EMPTY_MEDIA_FORM: MediaFormData = {
   title: '', description: '', category: 'document', file_url: '', access_role: 'membre',
 };
 
-function MediasTab({ profile, addToast, userDepts }: { profile: any; addToast: (msg: string, type: 'success' | 'error' | 'info') => void; userDepts: UserDeptMembership[] }) {
+function MediasTab({ addToast, userDepts }: { profile: any; addToast: (msg: string, type: 'success' | 'error' | 'info') => void; userDepts: UserDeptMembership[] }) {
   const [items, setItems] = useState<MediaLibraryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -808,7 +804,7 @@ function MediasTab({ profile, addToast, userDepts }: { profile: any; addToast: (
     try {
       await db.incrementMediaDownload(item.id);
       setItems(prev => prev.map(m => m.id === item.id ? { ...m, download_count: m.download_count + 1 } : m));
-      window.open(item.file_url, '_blank');
+      window.open(item.file_url, '_blank', 'noopener,noreferrer');
       addToast('Téléchargement en cours…', 'info');
     } catch {
       addToast('Erreur lors du téléchargement.', 'error');
@@ -1032,7 +1028,7 @@ interface NewsletterItem {
   created_at: string;
 }
 
-function NewsletterTab({ profile, addToast }: { profile: any; addToast: (msg: string, type: 'success' | 'error' | 'info') => void }) {
+function NewsletterTab({ addToast }: { profile: any; addToast: (msg: string, type: 'success' | 'error' | 'info') => void }) {
   const [newsletters, setNewsletters] = useState<NewsletterItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);

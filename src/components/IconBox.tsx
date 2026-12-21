@@ -32,7 +32,7 @@ export function IconBox({
   defaultVisible = true,
   children,
 }: IconBoxProps) {
-  const { isElementVisible, elementsConfig } = usePageBuilderConfig(pageKey);
+  const { elementsConfig } = usePageBuilderConfig(pageKey);
 
   // Use elementsConfig directly (not just the memoized callback) so React
   // tracks it as a dependency and re-renders when the config changes.

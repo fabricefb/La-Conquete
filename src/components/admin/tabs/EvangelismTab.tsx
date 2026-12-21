@@ -16,7 +16,7 @@ import {
   EVANGELISM_CONTACT_STATUS_LABELS, EVANGELISM_CONTACT_STATUS_COLORS,
   EVANGELISM_FOLLOWUP_TYPE_LABELS, EVANGELISM_FOLLOWUP_RESULT_LABELS,
   EVANGELISM_PIPELINE_STAGES, EVANGELISM_PIPELINE_STAGE_LABELS,
-  EVANGELISM_RDV_STATUS_LABELS, EVANGELISM_SOURCE_LABELS,
+  EVANGELISM_RDV_STATUS_LABELS,
 } from '../../../types';
 import type {
   EvangelismPipelineStage, EvangelismRdvType, EvangelismRdvStatus,
@@ -26,8 +26,8 @@ import {
   MapPin, Users, Phone, Plus, Trash2, Save, X, Loader2,
   ChevronDown, ChevronUp, Check, Search, Filter,
   MessageCircle, Calendar, Clock, UserPlus, Activity,
-  Heart, BookOpen, Eye, AlertTriangle, Zap, UserCheck,
-  ChevronRight, ArrowRight, TrendingUp, BarChart3,
+  Heart, BookOpen, AlertTriangle, Zap, UserCheck,
+  ChevronRight, TrendingUp,
 } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
@@ -57,15 +57,6 @@ const RDV_TYPES: { value: string; label: string }[] = [
   { value: 'etude_biblique', label: 'Étude biblique' },
   { value: 'prie_domicile', label: 'Prière à domicile' },
   { value: 'cafe_chretien', label: 'Café chrétien' },
-  { value: 'autre', label: 'Autre' },
-];
-
-const CONTACT_SOURCES: { value: string; label: string }[] = [
-  { value: 'evangelisme', label: 'Sortie d\'évangélisation' },
-  { value: 'culte', label: 'Culte' },
-  { value: 'evenement', label: 'Événement' },
-  { value: 'recommandation', label: 'Recommandation' },
-  { value: 'internet', label: 'Internet' },
   { value: 'autre', label: 'Autre' },
 ];
 
@@ -124,13 +115,6 @@ function formatDateTime(dateStr: string | null | undefined): string {
 
 function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
-}
-
-function getMonthRange(): { start: string; end: string } {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10);
-  return { start, end };
 }
 
 // ---------------------------------------------------------------------------
@@ -269,8 +253,6 @@ export function EvangelismTab() {
       setFollowups(f);
 
       // Compute stats
-      const { start } = getMonthRange();
-      const monthContacts = c.filter((ct) => ct.created_at >= start);
       setStats({
         total_outings: o.length,
         total_contacts: c.length,

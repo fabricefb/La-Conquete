@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { db } from '../../../lib/supabase';
 import { useToast } from '../../../contexts/ToastContext';
 import { useAuth } from '../../../contexts/AuthContext';
-import type { Converti, ConvertiPipelineStage, CelluleMaison, ZoneEvangelisation, PastoralAlert, UserProfile } from '../../../types';
+import type { Converti, ConvertiPipelineStage, CelluleMaison, ZoneEvangelisation, UserProfile } from '../../../types';
 import { Loader2, ChevronUp, ChevronDown, AlertTriangle, Plus, Save, X, Users, MapPin, Check, ArrowRight } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
@@ -271,27 +271,21 @@ export function PipelineTab() {
   // Sub-sections
   const [activeSection, setActiveSection] = useState<'pipeline' | 'cellules' | 'zones'>('pipeline');
 
-  // 72h alerts
-  const [alerts72h, setAlerts72h] = useState<PastoralAlert[]>([]);
-
   // ---- fetch ---------------------------------------------------------------
 
   const fetchConvertis = useCallback(async () => {
     setLoading(true);
     try {
-      const [data, profs, alerts] = await Promise.all([
+      const [data, profs] = await Promise.all([
         db.getConvertis(),
         db.getProfiles(),
-        db.getPastoralAlerts(undefined, 'ame_en_danger_72h'),
       ]);
       setConvertis(data);
       setProfiles(profs);
-      setAlerts72h(alerts);
     } catch (err: any) {
       if (err?.code === '42P01' || err?.message?.includes('does not exist') || err?.message?.includes('relation')) {
         setConvertis([]);
         setProfiles([]);
-        setAlerts72h([]);
         setTableMissing(true);
       } else {
         addToast('Erreur lors du chargement', 'error');

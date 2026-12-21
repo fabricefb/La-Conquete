@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
@@ -6,7 +6,7 @@ import { db, supabase, lenientInsert } from '../lib/supabase';
 import { formatDate } from '../lib/date';
 import {
   Calendar, Bell, Heart, MapPin, Users, Clock, CheckCircle,
-  MessageSquare, BookOpen, Star, ChevronRight, ChevronDown, Plus, Send, User, Shield, Home, X, ClipboardList, Quote, Sparkles, Eye, EyeOff, AlertTriangle,
+  MessageSquare, BookOpen, Star, ChevronRight, ChevronDown, Plus, Send, User, Shield, X, ClipboardList, Quote, Sparkles, AlertTriangle,
   Building2, MonitorPlay, Megaphone, UserCheck, Share2, Trash2, KeyRound,
 } from '../lib/icons';
 import { isJoinableDepartment, sortDepartmentsForMembership } from '../lib/membership';
@@ -21,7 +21,7 @@ import { EvangelismDashboardSection } from '../components/dashboard/EvangelismDa
 import { SecretariatCommunications } from '../components/dashboard/SecretariatCommunications';
 import { tabsForProfile, canEnterServiceSpace } from '../lib/adminAccess';
 import { useEventReminders } from '../lib/hooks/useEventReminders';
-import type { ChurchEvent, PrayerRequest as PrayerReqType, NotificationItem } from '../types';
+import type { AdminTab, ChurchEvent, PrayerRequest as PrayerReqType, NotificationItem } from '../types';
 import type { Page } from '../lib/navigation';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
@@ -195,7 +195,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
   const [shareKey, setShareKey] = useState<string | null>(null);
 
   // ── Event Reminders (3x/day) ────────────────────────────────
-  const { upcomingReminders } = useEventReminders();
+  useEventReminders();
 
   const userName = profile?.full_name || user?.email?.split('@')[0] || 'Membre';
 
@@ -410,7 +410,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         // ── Auto-réparation : demandes acceptées sans department_members actif ──
         if (userDepts.length === 0) {
           try {
-            const { data: acceptedReqs, error: reqErr } = await supabase
+            const { data: acceptedReqs } = await supabase
               .from('department_requests')
               .select('id, department_id, status')
               .eq('user_id', userId)
@@ -436,7 +436,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                   });
                   if (r2.error) {
                     // Stratégie 3: forcer is_active = true
-                    const r3 = await supabase.from('department_members')
+                    await supabase.from('department_members')
                       .update({ is_active: true })
                       .eq('user_id', userId)
                       .eq('department_id', req.department_id);
@@ -445,7 +445,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
               }
 
               // Re-fetch departments après réparation
-              const { data: repairedDepts, error: repErr } = await supabase
+              const { data: repairedDepts } = await supabase
                 .from('department_members')
                 .select('department_id, position_id, is_active')
                 .eq('user_id', userId);
@@ -454,7 +454,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                 const rDeptIds = [...new Set(activeRepaired.map((d: any) => d.department_id))];
                 const rPosIds = [...new Set(activeRepaired.map((d: any) => d.position_id).filter(Boolean))];
                 const [rDeptsRes, rPosRes] = await Promise.all([
-                  supabase.from('departments').select('id, name, accent_color, icon_name').in('id', rDeptIds),
+                  supabase.from('departments').select('id, name, accent_color, icon_name, meeting_schedule').in('id', rDeptIds),
                   rPosIds.length > 0 ? supabase.from('positions').select('id, name').in('id', rPosIds) : Promise.resolve({ data: [] }),
                 ]);
                 const rDeptMap = Object.fromEntries((rDeptsRes.data || []).map((d: any) => [d.id, d]));
@@ -465,6 +465,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                   position_name: rPosMap[dm.position_id]?.name || null,
                   accent_color: rDeptMap[dm.department_id]?.accent_color || 'gold',
                   icon_name: rDeptMap[dm.department_id]?.icon_name || 'Star',
+                  meeting_schedule: rDeptMap[dm.department_id]?.meeting_schedule || null,
                 }));
                 setDepartments(repairedUserDepts);
               } else {
@@ -474,7 +475,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                 const fbDeptIds = [...new Set(acceptedReqs.map((r: any) => r.department_id))];
                 const { data: fbDepts } = await supabase
                   .from('departments')
-                  .select('id, name, accent_color, icon_name')
+                  .select('id, name, accent_color, icon_name, meeting_schedule')
                   .in('id', fbDeptIds);
                 if (fbDepts && fbDepts.length > 0) {
                   const fallbackDepts: UserDepartment[] = fbDepts.map((d: any) => ({
@@ -483,6 +484,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                     position_name: null,
                     accent_color: d.accent_color || 'gold',
                     icon_name: d.icon_name || 'Star',
+                    meeting_schedule: d.meeting_schedule || null,
                   }));
                   setDepartments(fallbackDepts);
                 } else {
@@ -1590,14 +1592,15 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
             {/* Outils de service : le rôle garde son panneau personnel de membre. */}
             {!isVisitor && !isFullAdmin && canEnterServiceSpace(profile) && (() => {
               const allowed = tabsForProfile(profile);
-              const tools: { tab: 'my_space' | 'departments' | 'creneaux' | 'assignments' | 'media_communication' | 'communiques'; label: string; Icon: typeof Users }[] = [
+              const toolDefs: { tab: AdminTab; label: string; Icon: typeof Users }[] = [
                 { tab: 'my_space', label: 'Mon espace', Icon: Shield },
                 { tab: 'departments', label: 'Départements', Icon: Building2 },
                 { tab: 'creneaux', label: 'Créneaux', Icon: Clock },
                 { tab: 'assignments', label: 'Affectations', Icon: UserCheck },
                 { tab: 'media_communication', label: 'Planification culte', Icon: MonitorPlay },
                 { tab: 'communiques', label: 'Communiqués', Icon: Megaphone },
-              ].filter((tool) => allowed.has(tool.tab));
+              ];
+              const tools = toolDefs.filter((tool) => allowed.has(tool.tab));
               if (tools.length === 0) return null;
               return (
                 <EvtReveal delay={1}>
@@ -1666,7 +1669,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                 return aPrio - bPrio;
               });
 
-              const rows = sorted.map(({ dept, isProtocole, isMediaPlanif, isEvangelism, isGeneric }, idx) => (
+              const rows = sorted.map(({ dept, isProtocole, isMediaPlanif, isEvangelism }, idx) => (
                 <EvtReveal key={dept.id} delay={idx + 1}>
                   <section className="mb-10">
                     {isProtocole ? (
@@ -2129,7 +2132,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                               {req.requester?.full_name || req.requester?.email || 'Membre'}
                             </p>
                             <p className="mt-0.5 text-xs text-muted">
-                              {req.department_name} · {formatDate(req.created_at)}
+                              {req.department_name} · {formatDate(req.created_at).full}
                             </p>
                             {req.requester?.phone && (
                               <p className="mt-0.5 text-xs text-muted">{req.requester.phone}</p>
@@ -2481,7 +2484,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                           <div className="mt-3 space-y-1 text-xs text-muted">
                             <p className="flex items-center gap-1.5">
                               <Calendar className="h-3.5 w-3.5" />
-                              {formatDate(c.date)}
+                              {formatDate(c.date).full}
                               <span className="flex items-center gap-1 ml-2">
                                 <Clock className="h-3.5 w-3.5" />
                                 {(c.start_time || '').slice(0, 5)}
@@ -2831,7 +2834,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                           </div>
                         ) : (
                           <>
-                            {(['Intimité avec Dieu', 'Vie Communautaire', 'Service et Mission', 'Transformation du Caractère'] as const).map((cat, ci) => {
+                            {(['Intimité avec Dieu', 'Vie Communautaire', 'Service et Mission', 'Transformation du Caractère'] as const).map((cat) => {
                               const catQuestions = EVAL_QUESTIONS.filter((q) => q.cat === cat);
                               const answered = catQuestions.filter((q) => evalAnswers[q.id] !== undefined).length;
                               const isOpen = openEvalCat === cat;
@@ -3084,7 +3087,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                       <div className="absolute left-[15px] top-2 bottom-2 w-px bg-accent-400/20" />
 
                       <div className="space-y-6">
-                        {notifications.slice(0, 5).map((notif, idx) => (
+                        {notifications.slice(0, 5).map((notif) => (
                           <div key={notif.id} className="relative flex gap-4">
                             {/* Dot */}
                             <div className="relative z-10 mt-1 flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-bg ring-2 ring-accent-500/30">

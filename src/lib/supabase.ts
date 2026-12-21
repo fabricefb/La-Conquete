@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { isBeyondPublicWindow } from './archive';
+import { isMissingRpc } from './rpcErrors';
 import {
   LocalQuery,
   isLocalBackendAvailable,
@@ -507,6 +508,19 @@ export const db = {
 
   // Contact form submission
   async submitContactMessage(name: string, phone: string, email: string | null, visitorType: string | null, subject: string, message: string): Promise<void> {
+    // 1. RPC validée côté serveur (après migration 20261214000000).
+    const { error: rpcError } = await supabase.rpc('submit_contact_message', {
+      p_name: name,
+      p_phone: phone,
+      p_email: email?.trim() || '',
+      p_visitor_type: visitorType || null,
+      p_subject: subject,
+      p_message: message,
+    });
+    if (!rpcError) return;
+    if (!isMissingRpc(rpcError)) throw new Error(rpcError.message || "L'envoi a échoué.");
+
+    // 2. Repli transitoire (migration non appliquée / backend local).
     const payload: Record<string, unknown> = {
       name, email: email?.trim() || '', subject, message,
       phone, visitor_type: visitorType || null,
@@ -631,6 +645,16 @@ export const db = {
      d'abord par la modération — visibilité par défaut « privée » et statut
      « en attente », puis l'équipe publie depuis le back-office. */
   async submitPublicPrayerRequest(input: { name: string; content: string; isAnonymous: boolean }): Promise<void> {
+    // RPC validée : impose visibilité privée + statut « received » côté serveur.
+    const { error: rpcError } = await supabase.rpc('submit_public_prayer_request', {
+      p_name: input.name,
+      p_content: input.content,
+      p_is_anonymous: input.isAnonymous,
+    });
+    if (!rpcError) return;
+    if (!isMissingRpc(rpcError)) throw new Error(rpcError.message || "L'envoi a échoué.");
+
+    // Repli transitoire (migration non appliquée / backend local).
     const user = (await supabase.auth.getUser()).data.user;
     const { error } = await lenientInsert('prayer_requests', {
       user_id: input.isAnonymous ? null : user?.id ?? null,
@@ -645,6 +669,16 @@ export const db = {
   },
 
   async submitPublicTestimony(input: { name: string; content: string; isAnonymous: boolean }): Promise<void> {
+    // RPC validée : impose statut « pending » + inactif jusqu'à modération.
+    const { error: rpcError } = await supabase.rpc('submit_public_testimony', {
+      p_name: input.name,
+      p_content: input.content,
+      p_is_anonymous: input.isAnonymous,
+    });
+    if (!rpcError) return;
+    if (!isMissingRpc(rpcError)) throw new Error(rpcError.message || "L'envoi a échoué.");
+
+    // Repli transitoire (migration non appliquée / backend local).
     const user = (await supabase.auth.getUser()).data.user;
     const { error } = await lenientInsert('testimonials', {
       author_name: input.isAnonymous ? 'Anonyme' : (input.name.trim() || user?.user_metadata?.full_name || 'Anonyme'),
@@ -777,11 +811,13 @@ export const db = {
       supabase.from('prayer_requests').select('*').order('created_at', { ascending: false }),
     );
     /* Filtre de visibilité appliqué côté client : la colonne n'existe
-       peut-être pas encore (migration 35 non exécutée). */
+       peut-être pas encore (migration 35 non exécutée). Les valeurs de statut
+       diffèrent entre l'ancien type PrayerRequest et PrayerRequestStatus :
+       comparaison en chaîne pour rester compatible avec les deux formats. */
     return rows.filter((r) => {
-      if (status && r.status !== status) return false;
+      if (status && (r.status as string) !== status) return false;
       if (visibility) {
-        const vis = (r as Record<string, unknown>).visibility;
+        const vis = (r as unknown as Record<string, unknown>).visibility;
         if (vis !== undefined && vis !== visibility) return false;
       }
       return true;
@@ -825,7 +861,7 @@ export const db = {
     return supabase.from('communication_messages').insert({ ...data, status: 'draft', created_at: new Date().toISOString() }).select().single();
   },
 
-  getMediaLibrary(category?: string, accessRole?: string) {
+  getMediaLibrary(category?: string, _accessRole?: string) {
     let q = supabase.from('media_library').select('*').order('created_at', { ascending: false });
     if (category) q = q.eq('category', category);
     return fetchTable<MediaLibraryItem>(q);
@@ -1018,7 +1054,7 @@ export const db = {
     return fetchTable<UserProfile>(q);
   },
 
-  updateUserRole(userId: string, roleLevel: number, reason?: string) {
+  updateUserRole(userId: string, roleLevel: number, _reason?: string) {
     return supabase.from('user_profiles').update({ role_level: roleLevel, updated_at: new Date().toISOString() }).eq('id', userId).select().single();
   },
 

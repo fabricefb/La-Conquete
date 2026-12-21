@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { ArrowRight, Facebook, Play, Youtube } from '../../lib/icons';
 import { YOUTUBE_CHANNEL } from '../../lib/teachings';
 import { useLiveTeachings } from '../../lib/liveTeachings';
-import { useFacebookFeed } from '../../lib/facebookFeed';
+import { facebookImage, useFacebookFeed } from '../../lib/facebookFeed';
 import { CHURCH } from '../../lib/church';
 import type { Page } from '../../lib/navigation';
 
@@ -55,7 +55,7 @@ export function RecentTeachings({ onNavigate }: { onNavigate: (page: Page) => vo
         id: `fb-video-${video.id}`,
         title: video.title || video.description || 'Message publié sur Facebook',
         publishedAt: video.publishedAt,
-        thumbnail: video.thumbnail,
+        thumbnail: facebookImage(video.thumbnail),
         url: video.videoUrl,
         label: 'Page Facebook',
         source: 'facebook' as const,
@@ -69,7 +69,7 @@ export function RecentTeachings({ onNavigate }: { onNavigate: (page: Page) => vo
         id: `fb-post-${post.id}`,
         title: post.excerpt || post.message,
         publishedAt: post.publishedAt,
-        thumbnail: post.image,
+        thumbnail: facebookImage(post.image),
         url: post.postUrl,
         label: 'Page Facebook',
         source: 'facebook' as const,

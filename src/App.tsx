@@ -3,7 +3,7 @@ import type { Page } from './lib/navigation';
 import { applyPageSeo, pageFromPath, pagePath } from './lib/seo';
 
 /* ─── Lazy-loaded pages (code splitting — ALL pages) ─── */
-const HomePage = lazy(() => import('./pages/HomePage').then(m => ({ default: m.HomePage })));
+import { HomePage } from './pages/HomePage';
 const AboutPage = lazy(() => import('./pages/AboutPage').then(m => ({ default: m.AboutPage })));
 const DoctrinePage = lazy(() => import('./pages/DoctrinePage').then(m => ({ default: m.DoctrinePage })));
 const ActivitiesPage = lazy(() => import('./pages/ActivitiesPage').then(m => ({ default: m.ActivitiesPage })));
@@ -74,7 +74,11 @@ function getPage(): Page {
     return VALID_PAGES.includes(resolved as Page) ? (resolved as Page) : 'home';
   }
   // Pages publiques : URL réelle indexable (/contact, /a-propos…).
-  return pageFromPath(window.location.pathname) ?? 'home';
+  const pathPage = pageFromPath(window.location.pathname);
+  if (pathPage) return pathPage;
+  /* Toute autre URL est une vraie page introuvable : le middleware renvoie
+     déjà un statut 404, l'interface doit rester cohérente. */
+  return window.location.pathname === '/' ? 'home' : 'introuvable';
 }
 
 /* ─── Page loading spinner ─── */

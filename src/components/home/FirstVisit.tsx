@@ -95,7 +95,7 @@ export function FirstVisit({
                   key={`${service.weekday}-${service.start}`}
                   className="flex gap-3 border-b border-line py-4 sm:gap-4"
                 >
-                  <span className="w-6 shrink-0 font-hero text-lg leading-none text-evangile-600">
+                  <span className="w-6 shrink-0 font-hero text-lg leading-none text-evangile-400">
                     {String(index + 1).padStart(2, '0')}
                   </span>
                   <div className="min-w-0 flex-1 sm:flex sm:items-center sm:justify-between sm:gap-4">

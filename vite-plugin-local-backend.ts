@@ -16,8 +16,14 @@ const MIME: Record<string, string> = {
   '.webp': 'image/webp',
   '.avif': 'image/avif',
   '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
 };
+const ALLOWED_UPLOAD_MIME = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+]);
 
 function isLoopback(req: IncomingMessage): boolean {
   const address = req.socket.remoteAddress ?? '';
@@ -61,9 +67,7 @@ function safeFolder(value: string): string {
     .join('/');
 }
 
-function extensionFor(fileName: string, mime: string): string {
-  const fromName = path.extname(fileName).toLowerCase();
-  if (MIME[fromName]) return fromName;
+function extensionFor(mime: string): string {
   const found = Object.entries(MIME).find(([, type]) => type === mime);
   return found?.[0] ?? '.jpg';
 }
@@ -131,14 +135,14 @@ export function localBackendPlugin(): Plugin {
 
     if (route === '/upload' && req.method === 'POST') {
       try {
-        const mime = String(req.headers['content-type'] ?? '').split(';')[0].trim();
-        if (!mime.startsWith('image/')) {
-          sendJson(res, 415, { error: 'Seules les images sont acceptées.' });
+        const mime = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+        if (!ALLOWED_UPLOAD_MIME.has(mime)) {
+          sendJson(res, 415, { error: 'Seules les images raster (JPEG, PNG, WebP, AVIF, GIF) sont acceptées.' });
           return;
         }
         const folder = safeFolder(url.searchParams.get('folder') ?? 'images');
         const requestedName = decodeURIComponent(url.searchParams.get('name') ?? 'image');
-        const ext = extensionFor(requestedName, mime);
+        const ext = extensionFor(mime);
         const base = safeSegment(path.basename(requestedName, path.extname(requestedName)));
         const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${base}${ext}`;
         const targetDir = path.join(uploadsDir, folder);
@@ -178,6 +182,8 @@ export function localBackendPlugin(): Plugin {
         res.setHeader('Content-Type', MIME[path.extname(resolved).toLowerCase()] ?? 'application/octet-stream');
         res.setHeader('Content-Length', stat.size);
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
         fs.createReadStream(resolved).pipe(res);
       } catch {
         sendJson(res, 404, { error: 'Fichier introuvable.' });

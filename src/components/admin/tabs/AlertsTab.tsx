@@ -4,7 +4,7 @@ import { useToast } from '../../../contexts/ToastContext';
 import { useAdminAccess } from '../../../contexts/AdminAccessContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import type { PastoralAlert, VisitRequest, UserProfile } from '../../../types';
-import { AlertTriangle, CheckCircle, Clock, XCircle, UserCheck, Loader2, Shield, Home } from 'lucide-react';
+import { AlertTriangle, CheckCircle, Clock, UserCheck, Loader2, Shield, Home } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
 // Constants

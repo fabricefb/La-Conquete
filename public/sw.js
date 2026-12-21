@@ -1,7 +1,6 @@
-const CACHE_NAME = 'la-conquete-v14';
+const CACHE_NAME = 'la-conquete-v17';
 const PRECACHE_URLS = [
   '/',
-  '/index.html',
   '/manifest.json',
 ];
 
@@ -36,13 +35,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   if (url.origin !== self.location.origin) return;
 
-  // API calls: network-first
-  if (url.pathname.startsWith('/rest/v1/') || url.pathname.includes('supabase.co')) {
-    event.respondWith(
-      fetch(request).catch(() => caches.match(request))
-    );
-    return;
-  }
+  // API et back-office local : réseau uniquement, le service worker ne
+  // s'en mêle jamais (pas de cache de données sensibles ni de réponses API).
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/__local-admin/')) return;
 
   // Static assets: cache-first, sans jamais conserver un repli HTML
   if (url.pathname.match(/\.(js|css|png|jpg|jpeg|svg|ico|woff2?)$/)) {

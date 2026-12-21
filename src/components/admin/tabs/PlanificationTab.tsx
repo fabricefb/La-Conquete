@@ -5,7 +5,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { useAdminAccess } from '../../../contexts/AdminAccessContext';
 import {
-  Calendar, Plus, Send, Eye, Trash2, ChevronUp, ChevronDown,
+  Calendar, Plus, Send, Eye, Trash2,
   Copy, MessageSquare, CheckCircle, Clock, AlertCircle,
   Loader2, X, RefreshCw, Church, Mic, User, Info,
   AlertTriangle, Timer, Play, FileText, Download,
@@ -473,21 +473,6 @@ export function PlanificationTab() {
     }
   };
 
-  /* ── Send WhatsApp ── */
-  const handleSendWhatsApp = (link: WorshipFormLink) => {
-    const formType = link.link_type === 'orator' ? 'orateur' : 'president';
-    const url = `${BASE_URL}/#/form-culte/${link.token}`;
-    const svc = services.find(s => s.id === link.service_id);
-    const dateStr = svc ? formatDate(svc.date) : '';
-
-    const message = `Bonjour ${link.recipient_name || ''},\n\nVoici le lien pour remplir le formulaire ${formType} du culte du ${dateStr} :\n\n${url}\n\nCe lien expire dans 7 jours.`;
-
-    // Mark as sent
-    supabase.from('worship_form_links').update({ sent_at: new Date().toISOString() }).eq('id', link.id).then(() => {}).catch(() => {});
-    openWhatsApp(link.recipient_phone, message);
-    addToast({ type: 'success', message: 'WhatsApp ouvert' });
-  };
-
   /* ── Preview form content (modal) ── */
   const handlePreview = async (svc: WorshipService) => {
     setPreviewService(svc);
@@ -584,7 +569,7 @@ export function PlanificationTab() {
 
     if (!link) {
       // Auto-generate link first
-      handleGenerateLink(svc.id, linkType, linkType === 'orator' ? svc.orator_name : svc.president_name || undefined);
+      handleGenerateLink(svc.id, linkType, linkType === 'orator' ? (svc.orator_name ?? undefined) : (svc.president_name ?? undefined));
       addToast({ type: 'info', message: 'Lien généré. Cliquez à nouveau sur l\'icône 📄 pour envoyer.' });
       return;
     }
@@ -601,19 +586,11 @@ export function PlanificationTab() {
     message += `📄 Ouvrez ce lien dans votre navigateur, remplissez le formulaire en ligne et cliquez sur "Confirmer et envoyer". Les données seront transmises automatiquement au département média.\n\nCe lien expire dans 7 jours.`;
 
     // Mark as sent
-    supabase.from('worship_form_links').update({ sent_at: new Date().toISOString() }).eq('id', link.id).then(() => {}).catch(() => {});
+    void Promise.resolve(
+      supabase.from('worship_form_links').update({ sent_at: new Date().toISOString() }).eq('id', link.id),
+    ).catch(() => undefined);
     openWhatsApp(link.recipient_phone, message);
     addToast({ type: 'success', message: `Lien du formulaire ${formType} envoyé par WhatsApp` });
-  };
-
-  /* ── Preview branded form in new tab ── */
-  const handlePreviewHTMLForm = (svc: WorshipService) => {
-    const link = formLinks.find(l => l.service_id === svc.id && l.link_type === 'orator');
-    if (!link) {
-      addToast({ type: 'info', message: 'Générez d\'abord le lien pour l\'orateur.' });
-      return;
-    }
-    window.open(`/#/form-orateur/${link.token}`, '_blank');
   };
 
   /* ── Toggle delay on a service ── */
@@ -678,7 +655,7 @@ export function PlanificationTab() {
     try {
       const src = services.find(s => s.id === srcId);
       if (!src) return;
-      const { data, error } = await supabase.from('worship_services').insert({
+      const { error } = await supabase.from('worship_services').insert({
         date: newDate,
         time: newTime || src.time,
         type: newType,
@@ -713,13 +690,13 @@ export function PlanificationTab() {
       if (orderRes.status === 'fulfilled' && orderRes.value.data) order = orderRes.value.data;
 
       const typeLabel = SERVICE_TYPE_LABELS[svc.type] ?? svc.type;
-      let text = `PROGRAMME DU CULTE\n${'='*40}\n`;
+      let text = `PROGRAMME DU CULTE\n${'='.repeat(40)}\n`;
       text += `${typeLabel}\nDate: ${formatDate(svc.date)} ${formatTime(svc.time)}\n`;
       if (svc.orator_name) text += `Orateur: ${svc.orator_name}\n`;
       if (svc.president_name) text += `Président: ${svc.president_name}\n`;
       text += `\n`;
       if (form) {
-        text += `FORMULAIRE ORATEUR\n${'-'*30}\n`;
+        text += `FORMULAIRE ORATEUR\n${'-'.repeat(30)}\n`;
         text += `Thème: ${form.theme}\n`;
         if (form.sub_theme) text += `Sous-thème: ${form.sub_theme}\n`;
         if (form.bible_book) text += `Verset: ${form.bible_book} ${form.bible_chapter || ''}:${form.bible_verses || ''}\n`;
@@ -731,7 +708,7 @@ export function PlanificationTab() {
         text += `\n`;
       }
       if (order.length > 0) {
-        text += `ORDRE DU CULTE\n${'-'*30}\n`;
+        text += `ORDRE DU CULTE\n${'-'.repeat(30)}\n`;
         order.forEach((item: any, i: number) => {
           const label = ORDER_ITEM_TYPES.find((t: any) => t.value === item.item_type)?.label || item.item_type;
           text += `  ${i+1}. ${item.custom_label || label} (${item.duration_minutes} min)\n`;
@@ -741,16 +718,34 @@ export function PlanificationTab() {
         text += `\nDurée totale: ${total} min\n`;
       }
 
-      // Open print dialog with formatted text
+      // Open print dialog with formatted text. Le contenu issu de la base
+      // (typeLabel, text) est injecté via textContent : jamais interprété
+      // comme du HTML/JS dans la fenêtre d'impression.
       const win = window.open('', '_blank');
       if (win) {
-        win.document.write(`<html><head><title>Programme - ${typeLabel}</title>
-          <style>body{font-family:Arial,sans-serif;max-width:700px;margin:40px auto;padding:20px;line-height:1.6}
-          pre{white-space:pre-wrap;font-size:13px}h1{font-size:18px;border-bottom:2px solid #333;padding-bottom:8px}
-          @media print{body{margin:20px}h1{page-break-after:avoid}}</style></head>
-          <body><h1>\u{1F3AC} ${typeLabel}</h1><pre>${text}</pre>
-          <script>window.print();window.onafterprint=()=>window.close();<\/script></body></html>`);
-        win.document.close();
+        win.opener = null;
+        const doc = win.document;
+        doc.open();
+        doc.write('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Programme</title>'
+          + '<style>body{font-family:Arial,sans-serif;max-width:700px;margin:40px auto;padding:20px;line-height:1.6}'
+          + 'pre{white-space:pre-wrap;font-size:13px;font-family:inherit}h1{font-size:18px;border-bottom:2px solid #333;padding-bottom:8px}'
+          + '@media print{body{margin:20px}h1{page-break-after:avoid}}</style></head>'
+          + '<body><h1></h1><pre></pre></body></html>');
+        doc.close();
+        doc.title = `Programme - ${typeLabel}`;
+        const titleEl = doc.querySelector('h1');
+        if (titleEl) titleEl.textContent = `\u{1F3AC} ${typeLabel}`;
+        const preEl = doc.querySelector('pre');
+        if (preEl) preEl.textContent = text;
+        setTimeout(() => {
+          try {
+            win.focus();
+            win.print();
+          } catch {
+            /* fenêtre fermée entre-temps */
+          }
+        }, 150);
+        win.onafterprint = () => win.close();
       }
       addToast({ type: 'success', message: 'Ouverture de l\'impression PDF' });
     } catch (err: any) {
@@ -965,7 +960,7 @@ export function PlanificationTab() {
                               <Send className="h-3.5 w-3.5" />
                             </button>
                           )}
-                          <button onClick={() => window.open(`/#/form-orateur/${oratorLinks[0].token}`, '_blank')} className="p-1.5 rounded-lg hover:bg-amber-500/10 text-amber-400/70 hover:text-amber-400 transition-colors" title="Voir le formulaire orateur brandé">
+                          <button onClick={() => window.open(`/#/form-orateur/${oratorLinks[0].token}`, '_blank', 'noopener,noreferrer')} className="p-1.5 rounded-lg hover:bg-amber-500/10 text-amber-400/70 hover:text-amber-400 transition-colors" title="Voir le formulaire orateur brandé">
                             <Eye className="h-3.5 w-3.5" />
                           </button>
                         </>
@@ -994,7 +989,7 @@ export function PlanificationTab() {
                               <Send className="h-3.5 w-3.5" />
                             </button>
                           )}
-                          <button onClick={() => window.open(`/#/form-orateur/${presidentLinks[0].token}`, '_blank')} className="p-1.5 rounded-lg hover:bg-amber-500/10 text-amber-400/70 hover:text-amber-400 transition-colors" title="Voir le formulaire président brandé">
+                          <button onClick={() => window.open(`/#/form-orateur/${presidentLinks[0].token}`, '_blank', 'noopener,noreferrer')} className="p-1.5 rounded-lg hover:bg-amber-500/10 text-amber-400/70 hover:text-amber-400 transition-colors" title="Voir le formulaire président brandé">
                             <Eye className="h-3.5 w-3.5" />
                           </button>
                         </>

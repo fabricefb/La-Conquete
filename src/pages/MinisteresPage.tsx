@@ -57,16 +57,20 @@ export function MinisteresPage({ onNavigate }: { onNavigate: (page: Page) => voi
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    supabase
-      .from('ministries')
-      .select('*')
-      .eq('is_active', true)
-      .order('sort_order')
-      .then(({ data }) => {
+    void (async () => {
+      try {
+        const { data } = await supabase
+          .from('ministries')
+          .select('*')
+          .eq('is_active', true)
+          .order('sort_order');
         if (data && data.length > 0) setDbMinistries(data as MinistryDB[]);
-      })
-      .catch(() => {})
-      .finally(() => setLoaded(true));
+      } catch {
+        /* ministères statiques conservés */
+      } finally {
+        setLoaded(true);
+      }
+    })();
   }, []);
 
   useEffect(() => {

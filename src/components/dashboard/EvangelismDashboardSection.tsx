@@ -4,9 +4,9 @@ import { useToast } from '../../contexts/ToastContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { openWhatsApp } from '../../lib/whatsapp';
 import {
-  MapPin, Users, Heart, Phone, CheckCircle, Loader2, Info,
+  MapPin, Users, Heart, Phone, Loader2, Info,
   Calendar, TrendingUp, UserPlus, ChevronRight, MessageCircle,
-  Clock, Eye, BookOpen, AlertTriangle, Zap, UserCheck,
+  Clock, Eye, BookOpen, Zap, UserCheck,
 } from '../../lib/icons';
 import { formatDate } from '../../lib/date';
 import {
@@ -14,11 +14,11 @@ import {
   EVANGELISM_DECISION_LABELS, EVANGELISM_CONTACT_STATUS_LABELS,
   EVANGELISM_CONTACT_STATUS_COLORS, EVANGELISM_PIPELINE_STAGES,
   EVANGELISM_PIPELINE_STAGE_LABELS, EVANGELISM_RDV_STATUS_LABELS,
-  EVANGELISM_SOURCE_LABELS, EVANGELISM_STATS,
+  EVANGELISM_SOURCE_LABELS,
 } from '../../types';
 import type {
   EvangelismOuting, EvangelismContact, EvangelismPipelineStage,
-  EvangelismStats, EvangelismRdvStatus,
+  EvangelismStats,
 } from '../../types';
 
 // ---------------------------------------------------------------------------
@@ -118,7 +118,7 @@ function ContactRow({ contact, onWhatsApp, onPipelineAdvance, showPipeline }: {
           {contact.rdv_date && (
             <span className="flex items-center gap-0.5 text-[10px] text-purple-300">
               <Calendar className="h-2.5 w-2.5" />
-              {formatDate(contact.rdv_date)} {contact.rdv_time || ''}
+              {formatDate(contact.rdv_date).full} {contact.rdv_time || ''}
             </span>
           )}
         </div>
@@ -176,7 +176,7 @@ function RdvPanel({ contacts, onWhatsApp }: { contacts: EvangelismContact[]; onW
               <div className="flex items-center gap-2 mt-0.5">
                 <span className="text-[11px] text-purple-300 flex items-center gap-1">
                   <Clock className="h-3 w-3" />
-                  {formatDate(contact.rdv_date!)} {contact.rdv_time || ''}
+                  {formatDate(contact.rdv_date!).full} {contact.rdv_time || ''}
                 </span>
                 {contact.rdv_type && (
                   <span className="text-[10px] text-muted">{EVANGELISM_RDV_STATUS_LABELS['planifie']}</span>
@@ -355,7 +355,6 @@ export function EvangelismDashboardSection({ accentColor }: { accentColor?: stri
           rdv_completed: s.rdv_completed ?? cData.filter(c => c.rdv_status === 'realise').length,
         });
       } else {
-        const now = new Date();
         setStats({
           total_outings: oData.length,
           total_contacts: cData.length,
@@ -521,7 +520,7 @@ export function EvangelismDashboardSection({ accentColor }: { accentColor?: stri
                     <StatusBadge status={outing.status} labels={EVANGELISM_OUTING_STATUS_LABELS} colors={EVANGELISM_OUTING_STATUS_COLORS} />
                   </div>
                   <div className="flex items-center gap-3 text-[11px] text-muted">
-                    <span className="flex items-center gap-1"><Calendar className="h-3 w-3" />{formatDate(outing.outing_date)}</span>
+                    <span className="flex items-center gap-1"><Calendar className="h-3 w-3" />{formatDate(outing.outing_date).full}</span>
                     <span>{outing.start_time}</span>
                   </div>
                 </div>

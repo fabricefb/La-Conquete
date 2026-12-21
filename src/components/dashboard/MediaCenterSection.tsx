@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
@@ -591,7 +591,7 @@ function AdminOrderForm({
               {ORDER_ITEM_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
             </select>
             {item.item_type === 'autre' && (
-              <input className={`${inputCls} flex-1 min-w-0`} value={item.custom_label} onChange={e => updateItem(i, 'custom_label', e.target.value)} placeholder="Label personnalisé" />
+              <input className={`${inputCls} flex-1 min-w-0`} value={item.custom_label ?? ''} onChange={e => updateItem(i, 'custom_label', e.target.value)} placeholder="Label personnalisé" />
             )}
             <input type="number" min={1} className={`${inputCls} w-16 shrink-0 text-center`} value={item.duration_minutes} onChange={e => updateItem(i, 'duration_minutes', parseInt(e.target.value) || 1)} />
             <span className="text-[10px] text-muted shrink-0">min</span>
@@ -726,7 +726,7 @@ function ServiceRow({
   const typeLabel = SERVICE_TYPE_LABELS[service.type] ?? service.type;
   const hasContent = !!oratorForm || orderItems.length > 0;
 
-  const copyLink = async (token: string, label: string) => {
+  const copyLink = async (token: string, _label: string) => {
     try {
       await navigator.clipboard.writeText(`${BASE_URL}/#/form-culte/${token}`);
     } catch { /* clipboard unavailable */ }
@@ -736,7 +736,9 @@ function ServiceRow({
     const formType = link.link_type === 'orator' ? 'orateur' : 'président';
     const message = `Bonjour ${link.recipient_name || ''},\n\nVoici le lien pour remplir le formulaire ${formType} du culte du ${formatDate(service.date)} :\n\n${BASE_URL}/#/form-culte/${link.token}\n\nCe lien expire dans 7 jours.`;
     openWhatsApp(link.recipient_phone, message);
-    supabase.from('worship_form_links').update({ sent_at: new Date().toISOString() }).eq('id', link.id).then(() => {}).catch(() => {});
+    void Promise.resolve(
+      supabase.from('worship_form_links').update({ sent_at: new Date().toISOString() }).eq('id', link.id),
+    ).catch(() => undefined);
   };
 
   const sendProgramWA = () => {
@@ -887,7 +889,7 @@ function ServiceRow({
           )}
 
           {/* Preview form */}
-          <button onClick={() => window.open(`/#/form-culte/${oratorLink?.token || presidentLink?.token}`, '_blank')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 text-[11px] transition-colors border border-blue-500/15" title="Prévisualiser le formulaire" disabled={!oratorLink && !presidentLink}>
+          <button onClick={() => window.open(`/#/form-culte/${oratorLink?.token || presidentLink?.token}`, '_blank', 'noopener,noreferrer')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 text-[11px] transition-colors border border-blue-500/15" title="Prévisualiser le formulaire" disabled={!oratorLink && !presidentLink}>
             <Eye className="h-3 w-3" /> Aperçu
           </button>
         </div>
@@ -1033,7 +1035,6 @@ function ServiceRow({
 // ---------------------------------------------------------------------------
 
 export function MediaCenterSection({ accentColor }: { accentColor?: string }) {
-  const { user } = useAuth();
   const { addToast } = useToast();
 
   const [services, setServices] = useState<WorshipService[]>([]);
@@ -1228,8 +1229,8 @@ export function MediaCenterSection({ accentColor }: { accentColor?: string }) {
   const renderGroup = (group: { type: string; label: string; items: WorshipService[] }) => (
     <div key={group.type} className="space-y-2.5">
       <div className="flex items-center gap-2 pt-1">
-        <span className={`inline-block h-2 w-2 rounded-full ${WORSHIP_TYPE_CONFIGS[group.type]?.color.replace('text-', 'bg-').replace('300', '400') ?? 'bg-cream'}`} />
-        <span className={`text-xs font-medium uppercase tracking-wider ${WORSHIP_TYPE_CONFIGS[group.type]?.color ?? 'text-cream'}`}>{group.label}</span>
+        <span className={`inline-block h-2 w-2 rounded-full ${WORSHIP_TYPE_CONFIGS[group.type as WorshipServiceType]?.color.replace('text-', 'bg-').replace('300', '400') ?? 'bg-cream'}`} />
+        <span className={`text-xs font-medium uppercase tracking-wider ${WORSHIP_TYPE_CONFIGS[group.type as WorshipServiceType]?.color ?? 'text-cream'}`}>{group.label}</span>
         <span className="text-[10px] text-muted">{group.items.length} culte{group.items.length > 1 ? 's' : ''}</span>
       </div>
       {group.items.map(svc => (

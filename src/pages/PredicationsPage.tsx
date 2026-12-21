@@ -8,7 +8,7 @@ import { MobileNav } from '../components/MobileNav';
 import { UniversalHero } from '../components/UniversalHero';
 import { YOUTUBE_CHANNEL } from '../lib/teachings';
 import { useLiveTeachings } from '../lib/liveTeachings';
-import { useFacebookFeed } from '../lib/facebookFeed';
+import { facebookImage, useFacebookFeed } from '../lib/facebookFeed';
 import { useTikTokFeed } from '../lib/tiktokFeed';
 import { CHURCH } from '../lib/church';
 import { featuredSocialLinks } from '../lib/socials';
@@ -762,7 +762,7 @@ export function PredicationsPage({ onNavigate }: PredicationsPageProps) {
           series: '',
           kind: classifyTeaching(video.title),
           duration: '',
-          thumbnail: video.thumbnail,
+          thumbnail: facebookImage(video.thumbnail),
           videoUrl: video.videoUrl,
           audioUrl: '',
           description: video.description,

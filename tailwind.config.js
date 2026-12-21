@@ -38,6 +38,7 @@ export default {
           400: '#F87171',
           500: '#EF4444',
           600: '#E3221F',  /* ← PRINCIPAL */
+          650: '#C61A18',  /* aplats de boutons : contraste AA avec texte clair */
           700: '#B91C1C',
           800: '#991B1B',
           900: '#7F1D1D',

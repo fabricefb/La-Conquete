@@ -11,7 +11,7 @@ import { FeaturedSpeakers, type FeaturedSpeaker } from '../components/home/Featu
 import { formatDate } from '../lib/date';
 import { useServiceTimes } from '../lib/hooks/useServiceTimes';
 import { CHURCH } from '../lib/church';
-import { MARATHON } from '../lib/events';
+import { MARATHON, isMarathonActive } from '../lib/events';
 import { imageSrcSet } from '../lib/images';
 import { Calendar, MapPin, Clock, Search, ArrowRight, MessageCircle, Globe } from '../lib/icons';
 import type { Page } from '../lib/navigation';
@@ -117,12 +117,19 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
     return matchCat && matchSearch;
   });
 
+  /* Un événement du jour reste « à venir » jusqu'à minuit, même si son
+     horaire est déjà passé : l'utilisateur veut encore le voir le jour J. */
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const isUpcoming = (e: ChurchEvent) => new Date(e.event_date) >= todayStart;
+
   const upcoming = [...filtered]
-    .filter((e) => new Date(e.event_date) >= new Date())
+    .filter(isUpcoming)
     .sort((a, b) => new Date(a.event_date).getTime() - new Date(b.event_date).getTime());
 
-  const featured = events.find((e) => e.is_featured && new Date(e.event_date) >= new Date());
-  const showFilters = !loading && events.some((e) => new Date(e.event_date) >= new Date());
+  const featured = events.find((e) => e.is_featured && isUpcoming(e));
+  const showFilters = !loading && events.some(isUpcoming);
+  const marathonActive = isMarathonActive();
   const heroTitle = getContent(contentMap, 'hero', 'title', 'Événements');
 
   const calendarLabel = getContent(contentMap, 'calendar', 'label', 'Calendrier');
@@ -234,7 +241,8 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
           bgImage="/priere.webp"
         />
 
-        {/* ═══ MARATHON DE PRIÈRE ═══ */}
+        {/* ═══ MARATHON DE PRIÈRE (uniquement pendant sa période) ═══ */}
+        {marathonActive && (
         <section id="marathon" className="border-b border-line px-4 py-16 md:py-24">
           <div className="mx-auto max-w-7xl">
             <RevealSection>
@@ -292,9 +300,10 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
             </div>
           </div>
         </section>
+        )}
 
         {/* ═══ ORATEURS DU MARATHON ═══ */}
-        {eventSpeakers.length > 0 && (
+        {marathonActive && eventSpeakers.length > 0 && (
           <FeaturedSpeakers
             speakers={eventSpeakers}
             label={speakersLabel}
@@ -434,6 +443,18 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                     <span className="block">{emptyTitle}</span>
                     <span className="mt-1 block">{emptyText}</span>
                   </p>
+                  <div className="mt-6 flex flex-wrap justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => document.getElementById('weekly')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      className="btn-ghost text-sm"
+                    >
+                      Voir les cultes hebdomadaires <ArrowRight className="h-4 w-4" />
+                    </button>
+                    <button type="button" onClick={() => onNavigate('contact')} className="btn-ghost text-sm">
+                      Poser une question
+                    </button>
+                  </div>
                 </div>
               </RevealSection>
             )}
@@ -441,7 +462,7 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
         </section>
 
         {/* ═══ CULTES HEBDOMADAIRES ═══ */}
-        <section className="border-y border-line bg-bg-card px-4 py-16 md:py-24">
+        <section id="weekly" className="scroll-mt-24 border-y border-line bg-bg-card px-4 py-16 md:py-24">
           <div className="mx-auto max-w-7xl">
             <RevealSection>
               <p className="section-label">{weeklyLabel}</p>
