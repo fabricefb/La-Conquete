@@ -83,11 +83,19 @@ export function MySpaceTab({ onTabChange, onNavigate }: MySpaceTabProps) {
   const [creneaux, setCreneaux] = useState<MyCreneau[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const allowedTabs = tabsForProfile(profile);
+  const ledDepartments = useMemo(
+    () => departments.filter((d) => d.role_in_dept === 'leader'),
+    [departments],
+  );
+  const allowedTabs = useMemo(
+    () => tabsForProfile(profile, ledDepartments),
+    [profile, ledDepartments],
+  );
   const quickTabs = useMemo(
     () => QUICK_ORDER.filter((tab) => allowedTabs.has(tab) && tab !== 'my_space'),
     [allowedTabs],
   );
+  const canOpenDepartments = allowedTabs.has('departments');
 
   useEffect(() => {
     if (!user) return;
@@ -214,8 +222,9 @@ export function MySpaceTab({ onTabChange, onNavigate }: MySpaceTabProps) {
             </div>
           ) : departments.length === 0 ? (
             <p className="text-xs leading-relaxed text-muted">
-              Aucun département pour l’instant. Ouvrez « Départements » pour rejoindre
-              un service.
+              {canOpenDepartments
+                ? 'Aucun département pour l’instant. Ouvrez « Départements » pour rejoindre un service.'
+                : 'Aucun département pour l’instant.'}
             </p>
           ) : (
             <ul className="divide-y divide-line/60">
@@ -227,12 +236,14 @@ export function MySpaceTab({ onTabChange, onNavigate }: MySpaceTabProps) {
                       {dept.role_in_dept === 'leader' ? 'Chef de département' : 'Membre'}
                     </p>
                   </div>
-                  <button
-                    onClick={() => onTabChange('departments')}
-                    className="shrink-0 text-[10px] uppercase tracking-[0.14em] text-muted transition-colors hover:text-accent-400"
-                  >
-                    Ouvrir
-                  </button>
+                  {canOpenDepartments && (
+                    <button
+                      onClick={() => onTabChange('departments')}
+                      className="shrink-0 text-[10px] uppercase tracking-[0.14em] text-muted transition-colors hover:text-accent-400"
+                    >
+                      Ouvrir
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

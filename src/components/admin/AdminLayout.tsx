@@ -143,7 +143,7 @@ interface AdminLayoutProps {
   onNavigate: (page: Page) => void;
   children: ReactNode;
   isFullAdmin?: boolean;
-  extraTabs?: ReadonlySet<AdminTab>;
+  allowedTabs?: ReadonlySet<AdminTab>;
 }
 
 function SidebarNav({
@@ -195,18 +195,14 @@ function SidebarNav({
   );
 }
 
-export function AdminLayout({ activeTab, onTabChange, onNavigate, children, isFullAdmin = true, extraTabs }: AdminLayoutProps) {
+export function AdminLayout({ activeTab, onTabChange, onNavigate, children, isFullAdmin = true, allowedTabs: allowedTabsProp }: AdminLayoutProps) {
   const { profile, signOut, isLocalMode } = useAuth();
   const { colorMode } = useDynamicTheme();
   const logoUrl = resolveLogo(colorMode);
   const { addToast } = useToast();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const spaceLabel = serviceSpaceLabel(profile, isFullAdmin);
-  const baseTabs = tabsForProfile(profile);
-  const allowedTabs: ReadonlySet<AdminTab> =
-    extraTabs && extraTabs.size > 0
-      ? new Set<AdminTab>([...baseTabs, ...extraTabs])
-      : baseTabs;
+  const allowedTabs: ReadonlySet<AdminTab> = allowedTabsProp ?? tabsForProfile(profile);
   const visibleGroups = isFullAdmin
     ? tabGroups
     : staffGroups

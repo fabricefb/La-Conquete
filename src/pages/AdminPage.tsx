@@ -42,7 +42,7 @@ import { ActivityCardsTab } from '../components/admin/tabs/ActivityCardsTab';
 import { VisualsTab } from '../components/admin/tabs/VisualsTab';
 import { ShieldOff, Eye, Shield } from '../lib/icons';
 import { AdminAccessProvider } from '../contexts/AdminAccessContext';
-import { tabsForProfile, serviceSpaceLabel } from '../lib/adminAccess';
+import { tabsForProfile, serviceSpaceLabel, isDepartmentChief, type DepartmentRef } from '../lib/adminAccess';
 import type { AdminTab } from '../types';
 import type { Page } from '../lib/navigation';
 
@@ -58,57 +58,52 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
     return isLocalAdminSession() ? 'homepage_builder' : 'dashboard';
   });
   const [tabChosen, setTabChosen] = useState(false);
-  const [deptTabs, setDeptTabs] = useState<ReadonlySet<AdminTab>>(new Set<AdminTab>());
+  const [myDepts, setMyDepts] = useState<DepartmentRef[]>([]);
   const [deptCheckDone, setDeptCheckDone] = useState(false);
 
-  /* Un chef de département Protocole (profil de service non pastoral) doit
-     accéder à l'onglet Protocole du back-office. On vérifie ses départements
-     actifs une seule fois, puis on complète les onglets autorisés. */
+  /* Un chef de département reste limité à son département : on charge ses
+     départements actifs une fois pour dériver ses onglets (Protocole,
+     Évangélisation, Média & Communication…). */
   useEffect(() => {
     if (!user || !profile) return;
-    if (isFullAdmin) {
-      setDeptTabs(new Set<AdminTab>());
+    if (isFullAdmin || !isDepartmentChief(profile)) {
+      setMyDepts([]);
       setDeptCheckDone(true);
       return;
     }
     let cancelled = false;
     (async () => {
-      const tabs = new Set<AdminTab>();
+      let depts: DepartmentRef[] = [];
       try {
         const { data: memberships } = await supabase
           .from('department_members')
-          .select('department_id')
+          .select('department_id, role_in_dept')
           .eq('user_id', user.id)
-          .eq('is_active', true);
+          .eq('is_active', true)
+          .eq('role_in_dept', 'leader');
         const ids = [...new Set(((memberships || []) as { department_id: string }[]).map((m) => m.department_id).filter(Boolean))];
         if (ids.length > 0) {
-          const { data: depts } = await supabase
+          const { data } = await supabase
             .from('departments')
-            .select('id, name, slug')
+            .select('name, slug')
             .in('id', ids);
-          const isProtocol = ((depts || []) as { name?: string | null; slug?: string | null }[]).some((d) => {
-            const slug = String(d.slug || '').toLowerCase();
-            const name = String(d.name || '').toLowerCase();
-            return slug === 'protocole' || name.includes('protocole');
-          });
-          if (isProtocol) tabs.add('protocol');
+          depts = ((data || []) as { name?: string | null; slug?: string | null }[]);
         }
       } catch {
-        /* silencieux : on garde les onglets par défaut */
+        /* silencieux : on garde le périmètre minimal de son département */
       }
       if (!cancelled) {
-        setDeptTabs(tabs);
+        setMyDepts(depts);
         setDeptCheckDone(true);
       }
     })();
     return () => { cancelled = true; };
   }, [user, profile, isFullAdmin]);
 
-  const allowedTabs = useMemo<ReadonlySet<AdminTab>>(() => {
-    const base = tabsForProfile(profile);
-    if (isFullAdmin || deptTabs.size === 0) return base;
-    return new Set<AdminTab>([...base, ...deptTabs]);
-  }, [profile, isFullAdmin, deptTabs]);
+  const allowedTabs = useMemo<ReadonlySet<AdminTab>>(
+    () => tabsForProfile(profile, myDepts),
+    [profile, myDepts],
+  );
 
   /* En local, on ouvre l'éditeur de la page d'accueil : c'est le point
      d'entrée qui suit l'ordre visuel du site. Les rôles de service, eux,
@@ -260,7 +255,7 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
 
   return (
     <AdminAccessProvider isFullAdmin={isFullAdmin}>
-    <AdminLayout activeTab={activeTab} onTabChange={changeTab} onNavigate={onNavigate} isFullAdmin={isFullAdmin} extraTabs={deptTabs}>
+    <AdminLayout activeTab={activeTab} onTabChange={changeTab} onNavigate={onNavigate} isFullAdmin={isFullAdmin} allowedTabs={allowedTabs}>
       {/* Espace pastoral : périmètre volontairement séparé du back-office */}
       {!isFullAdmin && (
         <div className="mb-4 flex items-start gap-3 border border-line border-l-2 border-l-evangile-600 bg-bg-card px-4 py-3">
@@ -272,7 +267,9 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
                 ? 'Vous publiez les communiqués, suivez les départements et la planification des cultes. Les comptes et les paramètres du site relèvent de l’administration.'
                 : spaceLabel === 'Espace pastoral'
                   ? 'Vous gérez la vie de l’église et les communications. Les comptes, les paramètres et la validation des chefs de département relèvent de l’administration.'
-                  : 'Vous intervenez sur les départements, les créneaux, les affectations et les communiqués. Les comptes et les paramètres du site relèvent de l’administration.'}
+                  : isDepartmentChief(profile)
+                    ? 'Votre espace est limité à votre département : ses créneaux et ses outils. Les autres départements, les comptes et les paramètres du site relèvent de l’administration.'
+                    : 'Vous intervenez sur les départements, les créneaux, les affectations et les communiqués. Les comptes et les paramètres du site relèvent de l’administration.'}
             </p>
           </div>
         </div>

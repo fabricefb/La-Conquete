@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useToast } from '../../../contexts/ToastContext';
 import { useAuth } from '../../../contexts/AuthContext';
+import { isDepartmentChief } from '../../../lib/adminAccess';
 import {
   Plus, Trash2, Save, X, Loader2, Clock, MapPin, Users, CheckCircle2,
   ChevronDown, ChevronRight, Calendar, Filter
@@ -67,7 +68,26 @@ export function CreneauxTab() {
   const [filterType, setFilterType] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'creneaux' | 'responses'>('creneaux');
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
+  const [ledDeptIds, setLedDeptIds] = useState<string[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const isChief = isDepartmentChief(profile);
+
+  /* Chef de département : les créneaux restent limités au département qu'il dirige. */
+  useEffect(() => {
+    if (!user || !isChief) { setLedDeptIds(null); return; }
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase
+        .from('department_members')
+        .select('department_id')
+        .eq('user_id', user.id)
+        .eq('role_in_dept', 'leader')
+        .eq('is_active', true);
+      if (cancelled) return;
+      setLedDeptIds([...new Set(((data || []) as { department_id: string }[]).map((d) => d.department_id).filter(Boolean))]);
+    })();
+    return () => { cancelled = true; };
+  }, [user, isChief]);
 
   useEffect(() => {
     supabase
@@ -107,11 +127,18 @@ export function CreneauxTab() {
       addToast('Titre, date et heure sont obligatoires', 'error');
       return;
     }
+    if (isChief && (ledDeptIds ?? []).length === 0) {
+      addToast('Aucun département sous votre direction : création impossible.', 'error');
+      return;
+    }
+    const targetDeptId = isChief
+      ? ((ledDeptIds ?? []).includes(form.target_department_id) ? form.target_department_id : (ledDeptIds ?? [])[0])
+      : (form.target_department_id || null);
     setSaving(true);
     try {
       const payload = {
         ...form,
-        target_department_id: form.target_department_id || null,
+        target_department_id: targetDeptId,
         creator_id: user?.id,
         creator_name: profile?.full_name || profile?.email || null,
         status: 'ouvert' as CreneauStatus,
@@ -156,8 +183,32 @@ export function CreneauxTab() {
   const getResponsesForCreneau = (creneauId: string) =>
     responses.filter(r => r.creneau_id === creneauId);
 
+  /* Périmètre visible : tout pour les rôles transversaux, uniquement son
+     département (et ses propres créneaux) pour un chef de département. */
+  const visibleCreneaux = !isChief
+    ? creneaux
+    : creneaux.filter((c) =>
+        c.creator_id === user?.id
+        || (c.target_department_id != null && (ledDeptIds ?? []).includes(c.target_department_id)));
+  const visibleCreneauIds = new Set(visibleCreneaux.map((c) => c.id));
+  const visibleResponses = isChief
+    ? responses.filter((r) => visibleCreneauIds.has(r.creneau_id))
+    : responses;
+  const myDepartments = isChief
+    ? departments.filter((d) => (ledDeptIds ?? []).includes(d.id))
+    : departments;
+
+  const openCreateForm = () => {
+    setForm(
+      isChief
+        ? { ...EMPTY_FORM, target_department_id: (ledDeptIds ?? [])[0] ?? '' }
+        : EMPTY_FORM,
+    );
+    setFormOpen(true);
+  };
+
   // Filter
-  const filtered = creneaux.filter(c => {
+  const filtered = visibleCreneaux.filter(c => {
     const matchStatus = filterStatus === 'all' || c.status === filterStatus;
     const matchType = filterType === 'all' || c.type === filterType;
     return matchStatus && matchType;
@@ -178,7 +229,7 @@ export function CreneauxTab() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="font-serif text-2xl font-semibold text-cream">Créneaux</h2>
-          <p className="text-sm text-muted mt-1">{creneaux.length} créneau(x) &middot; {responses.length} réponse(s)</p>
+          <p className="text-sm text-muted mt-1">{visibleCreneaux.length} créneau(x) &middot; {visibleResponses.length} réponse(s)</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -193,11 +244,17 @@ export function CreneauxTab() {
           >
             Réponses
           </button>
-          <button onClick={() => setFormOpen(true)} className="btn-gold flex items-center gap-2">
+          <button onClick={openCreateForm} className="btn-gold flex items-center gap-2">
             <Plus className="h-4 w-4" /> Nouveau créneau
           </button>
         </div>
       </div>
+
+      {isChief && ledDeptIds !== null && myDepartments.length === 0 && (
+        <div className="rounded-2xl border border-line bg-bg-card p-4 text-xs text-muted">
+          Aucun département sous votre direction : les créneaux de votre espace sont limités à votre département.
+        </div>
+      )}
 
       {loadError && (
         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
@@ -256,10 +313,14 @@ export function CreneauxTab() {
             <div>
               <label className="mb-1 block text-xs font-medium text-muted">Destinataires</label>
               <select value={form.target_department_id} onChange={e => setForm(f => ({ ...f, target_department_id: e.target.value }))} className="input-surface w-full px-4 py-2.5 text-sm">
-                <option value="">Tous les membres</option>
-                {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                {!isChief && <option value="">Tous les membres</option>}
+                {myDepartments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
-              <p className="mt-1 text-[11px] text-muted">Choisissez un département pour n'afficher le créneau qu'à ses membres.</p>
+              <p className="mt-1 text-[11px] text-muted">
+                {isChief
+                  ? 'Le créneau est réservé aux membres de votre département.'
+                  : "Choisissez un département pour n'afficher le créneau qu'à ses membres."}
+              </p>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted">Date *</label>
@@ -351,6 +412,7 @@ export function CreneauxTab() {
                     <div className="border-t border-line p-4 space-y-4 bg-white/[0.01]">
                       <div className="flex items-center justify-between">
                         <p className="text-sm font-medium text-cream">Créé par {c.creator_name || 'Inconnu'}</p>
+                        {(!isChief || c.creator_id === user?.id) && (
                         <div className="flex items-center gap-2">
                           {c.status === 'ouvert' && (
                             <button onClick={() => updateCreneauStatus(c.id, 'en_cours')} className="flex items-center gap-1 rounded-lg border border-yellow-500/40 px-3 py-1.5 text-xs text-yellow-400 hover:bg-yellow-500/10 transition">
@@ -366,6 +428,7 @@ export function CreneauxTab() {
                             <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
+                        )}
                       </div>
 
                       {c.description && (
@@ -410,15 +473,17 @@ export function CreneauxTab() {
         )
       ) : (
         /* Responses View - all responses grouped */
-        responses.length === 0 ? (
+        visibleResponses.length === 0 ? (
           <div className="glass rounded-2xl p-12 text-center">
             <Users className="mx-auto h-10 w-10 text-muted/30 mb-4" />
             <p className="text-muted">Aucune réponse pour le moment.</p>
           </div>
         ) : (
           <div className="space-y-2">
-            <p className="text-xs font-medium text-muted uppercase tracking-widest mb-3">Toutes les réponses des serviteurs</p>
-            {responses.map(r => {
+            <p className="text-xs font-medium text-muted uppercase tracking-widest mb-3">
+              {isChief ? 'Réponses de votre département' : 'Toutes les réponses des serviteurs'}
+            </p>
+            {visibleResponses.map(r => {
               const creneau = creneaux.find(c => c.id === r.creneau_id);
               return (
                 <div key={r.id} className="glass rounded-xl p-4 flex items-center gap-4">

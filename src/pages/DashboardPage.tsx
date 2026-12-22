@@ -1618,7 +1618,10 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
 
             {/* Outils de service : le rôle garde son panneau personnel de membre. */}
             {!isVisitor && !isFullAdmin && canEnterServiceSpace(profile) && (() => {
-              const allowed = tabsForProfile(profile);
+              const ledDepts = departments
+                .filter((d) => d.role_in_dept === 'leader')
+                .map((d) => ({ name: d.department_name }));
+              const allowed = tabsForProfile(profile, ledDepts);
               const toolDefs: { tab: AdminTab; label: string; Icon: typeof Users }[] = [
                 { tab: 'my_space', label: 'Mon espace', Icon: Shield },
                 { tab: 'departments', label: 'Départements', Icon: Building2 },
@@ -1626,6 +1629,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                 { tab: 'assignments', label: 'Affectations', Icon: UserCheck },
                 { tab: 'media_communication', label: 'Planification culte', Icon: MonitorPlay },
                 { tab: 'communiques', label: 'Communiqués', Icon: Megaphone },
+                { tab: 'protocol', label: 'Protocole', Icon: UserCheck },
+                { tab: 'evangelism', label: 'Évangélisation', Icon: Heart },
               ];
               const tools = toolDefs.filter((tool) => allowed.has(tool.tab));
               if (tools.length === 0) return null;
