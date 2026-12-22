@@ -15,6 +15,7 @@ import type {
   PrayerRequestVisibility,
   CommunicationMessage,
   MediaLibraryItem,
+  NewsletterSubscriber,
 } from '../types';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
@@ -1028,16 +1029,62 @@ interface NewsletterItem {
   created_at: string;
 }
 
+function csvCell(value: string | null | undefined): string {
+  const text = String(value ?? '');
+  return /[",\r\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function exportSubscribersCsv(list: NewsletterSubscriber[]) {
+  const headers = ['email', 'nom', 'telephone', 'source', 'statut', 'consentement_le', 'inscription_le'];
+  const rows = list.map((s) => [
+    s.email,
+    s.name,
+    s.phone,
+    s.source,
+    s.status,
+    s.consent_at,
+    s.created_at,
+  ]);
+  const csv = '\uFEFF' + [headers, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `abonnes-newsletter-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 function NewsletterTab({ addToast }: { profile: any; addToast: (msg: string, type: 'success' | 'error' | 'info') => void }) {
   const [newsletters, setNewsletters] = useState<NewsletterItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [subscribers, setSubscribers] = useState<NewsletterSubscriber[]>([]);
+  const [subscribersLoading, setSubscribersLoading] = useState(true);
+  const [subscribersError, setSubscribersError] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<NewsletterFormData>(EMPTY_NEWSLETTER);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     loadNewsletters();
+    loadSubscribers();
   }, []);
+
+  async function loadSubscribers() {
+    setSubscribersLoading(true);
+    setSubscribersError(false);
+    try {
+      const data = await db.getNewsletterSubscribers();
+      setSubscribers(data || []);
+    } catch (err) {
+      console.error('Load newsletter subscribers error:', err);
+      setSubscribersError(true);
+    } finally {
+      setSubscribersLoading(false);
+    }
+  }
 
   async function loadNewsletters() {
     setLoading(true);
@@ -1079,18 +1126,71 @@ function NewsletterTab({ addToast }: { profile: any; addToast: (msg: string, typ
     department: 'Département',
   };
 
+  const activeSubscribers = subscribers.filter((s) => s.status !== 'unsubscribed').length;
+  const unsubscribedCount = subscribers.length - activeSubscribers;
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-headline-lg font-display text-cream">Newsletter</h2>
-          <p className="text-body-lg text-muted mt-1">Composez et planifiez vos newsletters</p>
+          <p className="text-body-lg text-muted mt-1">Abonnés du site et newsletters</p>
         </div>
         <button onClick={() => setShowForm(!showForm)} className="btn-gold flex items-center gap-2 px-5 py-2.5 text-sm font-medium">
           <Plus className="h-4 w-4" />
           Nouvelle newsletter
         </button>
+      </div>
+
+      {/* Abonnés publics */}
+      <div className="glass-card p-5 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="text-label-lg text-cream font-sans uppercase tracking-wider">
+              Abonnés à la newsletter
+            </h3>
+            <p className="mt-1 text-sm text-muted">
+              Inscriptions reçues depuis le pied de page du site.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {!subscribersLoading && !subscribersError && (
+              <span className="text-xs text-muted">
+                <strong className="text-cream">{activeSubscribers}</strong> actif{activeSubscribers > 1 ? 's' : ''}
+                {unsubscribedCount > 0 ? ` · ${unsubscribedCount} désinscrit${unsubscribedCount > 1 ? 's' : ''}` : ''}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => exportSubscribersCsv(subscribers)}
+              disabled={subscribersLoading || subscribers.length === 0}
+              className="btn-ghost flex items-center gap-2 px-4 py-2 text-xs font-medium disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" />
+              Exporter CSV
+            </button>
+          </div>
+        </div>
+        {subscribersLoading ? (
+          <div className="mt-4 flex items-center gap-2 text-xs text-muted">
+            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-evangile-600 border-t-transparent" />
+            Chargement des abonnés…
+          </div>
+        ) : subscribersError ? (
+          <p className="mt-4 text-xs leading-relaxed text-amber-300">
+            Impossible de charger la liste des abonnés pour le moment (droits ou migration manquants).
+          </p>
+        ) : subscribers.length === 0 ? (
+          <p className="mt-4 text-xs leading-relaxed text-muted">
+            Aucun abonné pour le moment. Le formulaire d’inscription est disponible dans le pied de page du site.
+          </p>
+        ) : (
+          <p className="mt-4 text-xs leading-relaxed text-muted">
+            L’export CSV contient l’adresse email, le nom éventuel, le téléphone éventuel, la source,
+            le statut et les dates de consentement et d’inscription.
+          </p>
+        )}
       </div>
 
       {/* Compose form */}

@@ -26,6 +26,7 @@ export const PUBLIC_PATHS: Partial<Record<Page, string>> = {
   verset: '/verset',
   communiques: '/communiques',
   confidentialite: '/confidentialite',
+  'desinscription-newsletter': '/desinscription-newsletter',
 };
 
 const PATH_PAGES = new Map<string, Page>(

@@ -22,6 +22,10 @@ const NOT_FOUND_META = {
     "La page demandée n'existe pas ou a été déplacée. Retrouvez l'accueil, l'agenda et les coordonnées de l'Église Évangélique La Conquête à Lubumbashi.",
 };
 
+/* Pages publiques servies en 200 mais qui ne doivent jamais être indexées
+   (pages utilitaires liées à un lien personnel, ex. désinscription). */
+const NOINDEX_PATHS = new Set(['/desinscription-newsletter']);
+
 /* Les règles de public/_headers ne s'appliquent pas aux réponses produites
    par une Function : on repose donc les en-têtes de sécurité sur le HTML.
    Garder les deux listes synchronisées avec public/_headers. */
@@ -82,12 +86,12 @@ function securedResponse(response: Response): Response {
   });
 }
 
-function htmlResponse(html: string, status: number, source: Response, headOnly: boolean): Response {
+function htmlResponse(html: string, status: number, source: Response, headOnly: boolean, noindex = false): Response {
   const headers = new Headers(source.headers);
   headers.delete('content-length');
   for (const [key, value] of Object.entries(SECURITY_HEADERS)) headers.set(key, value);
   headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
-  if (status === 404) {
+  if (status === 404 || noindex) {
     headers.set('X-Robots-Tag', 'noindex, follow');
   }
   return new Response(headOnly ? null : html, {
@@ -126,6 +130,7 @@ export async function onRequest(context: MiddlewareContext): Promise<Response> {
   const isHome = path === '/';
   const meta = isHome ? PAGE_META['/'] : PAGE_META[path];
   const notFound = !meta;
+  const noindex = notFound || NOINDEX_PATHS.has(path);
 
   let source: Response;
   try {
@@ -151,7 +156,7 @@ export async function onRequest(context: MiddlewareContext): Promise<Response> {
   html = replaceMeta(html, 'name', 'twitter:title', pageMeta.title);
   html = replaceMeta(html, 'name', 'twitter:description', pageMeta.description);
 
-  if (notFound) {
+  if (notFound || NOINDEX_PATHS.has(path)) {
     html = replaceMeta(html, 'name', 'robots', 'noindex, follow');
     html = html.replace(/<link id="canonical-link"[^>]*\/?>\s*/i, '');
     html = html.replace(/<meta property="og:url" content="[^"]*"\s*\/?>\s*/i, '');
@@ -177,5 +182,5 @@ export async function onRequest(context: MiddlewareContext): Promise<Response> {
     );
   }
 
-  return htmlResponse(html, notFound ? 404 : 200, source, method === 'HEAD');
+  return htmlResponse(html, notFound ? 404 : 200, source, method === 'HEAD', noindex);
 }

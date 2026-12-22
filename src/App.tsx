@@ -11,6 +11,7 @@ const EventsPage = lazy(() => import('./pages/EventsPage').then(m => ({ default:
 const MediaPage = lazy(() => import('./pages/MediaPage').then(m => ({ default: m.MediaPage })));
 const ContactPage = lazy(() => import('./pages/ContactPage').then(m => ({ default: m.ContactPage })));
 const PremiereVisitePage = lazy(() => import('./pages/PremiereVisitePage').then(m => ({ default: m.PremiereVisitePage })));
+const NewsletterUnsubscribePage = lazy(() => import('./pages/NewsletterUnsubscribePage').then(m => ({ default: m.NewsletterUnsubscribePage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then(m => ({ default: m.AdminPage })));
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage })));
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -45,7 +46,7 @@ const FormOrateurBrandedPage = lazy(() => import('./pages/FormOrateurBrandedPage
 const IntrouvablePage = lazy(() => import('./pages/IntrouvablePage').then(m => ({ default: m.IntrouvablePage })));
 const ConfidentialitePage = lazy(() => import('./pages/ConfidentialitePage').then(m => ({ default: m.ConfidentialitePage })));
 
-const VALID_PAGES: Page[] = ['home', 'about', 'doctrine', 'activities', 'events', 'media', 'contact', 'premiere-visite', 'dons', 'admin', 'introuvable', 'connexion', 'dashboard', 'crm', 'reports', 'communication', 'pastoral', 'predications', 'annonces', 'communiques', 'verset', 'pasteurs', 'ministeres', 'missions', 'jeunesse', 'evangelisation', 'blog', 'confidentialite'];
+const VALID_PAGES: Page[] = ['home', 'about', 'doctrine', 'activities', 'events', 'media', 'contact', 'premiere-visite', 'desinscription-newsletter', 'dons', 'admin', 'introuvable', 'connexion', 'dashboard', 'crm', 'reports', 'communication', 'pastoral', 'predications', 'annonces', 'communiques', 'verset', 'pasteurs', 'ministeres', 'missions', 'jeunesse', 'evangelisation', 'blog', 'confidentialite'];
 
 /* Anciennes URL conservées : on redirige vers la page qui porte désormais
    l'information, sans casser les liens déjà partagés. */
@@ -173,7 +174,7 @@ function AppRouter() {
 
   // Titre, description, canonical et robots propres à chaque page.
   useEffect(() => {
-    applyPageSeo(page, Boolean(formToken || formOrateurToken));
+    applyPageSeo(page, Boolean(formToken || formOrateurToken) || page === 'desinscription-newsletter');
   }, [page, formToken, formOrateurToken]);
 
   /* Pages publiques → registre « angles droits ». L'espace interne conserve
@@ -232,6 +233,7 @@ function AppRouter() {
                 case 'media': return <MediaPage {...nav} />;
                 case 'contact': return <ContactPage {...nav} />;
                 case 'premiere-visite': return <PremiereVisitePage {...nav} />;
+                case 'desinscription-newsletter': return <NewsletterUnsubscribePage {...nav} />;
                 case 'admin': return <AdminPage onNavigate={setPage} />;
                 case 'introuvable': return <IntrouvablePage {...nav} />;
                 case 'confidentialite': return <ConfidentialitePage {...nav} />;

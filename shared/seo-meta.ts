@@ -50,6 +50,11 @@ export const PAGE_META: Record<string, PageMeta> = {
     description:
       "Vous venez pour la première fois ? Horaires des cultes, accès, déroulement et demande de contact pour préparer votre visite à l'Église Évangélique La Conquête à Lubumbashi.",
   },
+  '/desinscription-newsletter': {
+    title: 'Désinscription de la newsletter — Église Évangélique La Conquête',
+    description:
+      "Désinscription de la lettre d'information de l'Église Évangélique La Conquête à Lubumbashi.",
+  },
   '/dons': {
     title: 'Dîmes et offrandes — Église Évangélique La Conquête',
     description:

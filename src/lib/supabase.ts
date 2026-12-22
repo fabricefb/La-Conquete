@@ -42,6 +42,7 @@ import type {
   PrayerRequestVisibility,
   CommunicationMessage,
   MediaLibraryItem,
+  NewsletterSubscriber,
   MissionReport,
   MissionFinance,
   ImpactCounter,
@@ -900,6 +901,12 @@ export const db = {
 
   createNewsletter(data: Record<string, any>) {
     return supabase.from('newsletters').insert({ ...data, status: 'draft', created_at: new Date().toISOString() }).select().single();
+  },
+
+  getNewsletterSubscribers() {
+    return fetchTable<NewsletterSubscriber>(
+      supabase.from('newsletter_subscribers').select('*').order('created_at', { ascending: false }).limit(1000),
+    );
   },
 
   // ═══════════════════════════════════════════════

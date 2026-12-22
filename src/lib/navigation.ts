@@ -31,4 +31,5 @@ export type Page =
   | 'enseignements'
   | 'blog'
   | 'confidentialite'
+  | 'desinscription-newsletter'
   | 'evangelisation';

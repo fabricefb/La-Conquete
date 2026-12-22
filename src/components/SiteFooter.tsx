@@ -10,6 +10,7 @@ import { CHURCH, churchSetting } from '../lib/church';
 import { useServiceTimes } from '../lib/hooks/useServiceTimes';
 import { visibleSocialLinks } from '../lib/socials';
 import { pagePath } from '../lib/seo';
+import { NewsletterSignup } from './NewsletterSignup';
 
 import { resolveLogo } from '../lib/brand';
 
@@ -148,6 +149,9 @@ export function SiteFooter({ onNavigate, theme: themeProp, onToggleTheme: toggle
 
   return (
     <footer className="pwa-footer-hide border-t border-line bg-bg">
+      {/* Newsletter — visible sur mobile comme sur ordinateur */}
+      <NewsletterSignup onNavigate={onNavigate} source="footer" />
+
       {/* Version complète : tablette et ordinateur */}
       <div className="hidden sm:block">
       {/* Bandeau des cultes — la donnée vient de la source unique des horaires */}

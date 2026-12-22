@@ -1540,3 +1540,19 @@ export interface InventoryReservation {
   notes: string | null;
   created_at: string;
 }
+
+// ─── Newsletter publique ─────────────────────────────────────────
+export interface NewsletterSubscriber {
+  id: string;
+  email: string;
+  email_normalized: string;
+  name: string | null;
+  phone: string | null;
+  source: string;
+  status: 'pending' | 'confirmed' | 'unsubscribed';
+  consent_at: string;
+  confirmed_at: string | null;
+  unsubscribed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}

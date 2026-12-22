@@ -27,6 +27,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
       'Lors de la création d’un compte : votre nom complet, votre numéro de téléphone (obligatoire), votre adresse email si vous choisissez de la renseigner, votre mot de passe, et, si vous le souhaitez, votre genre.',
       'Votre statut déclaré : visiteur, en découverte, ou membre de l’église.',
       'Votre activité sur le site : demandes pour rejoindre un département, demandes de prière, demandes de visite, messages envoyés au bureau pastoral, témoignages, réponses au questionnaire d’accueil et notifications reçues.',
+      'Si vous vous inscrivez à la newsletter : votre adresse email, votre nom ou votre téléphone si vous les renseignez, la date de votre consentement et la source de l’inscription (pied de page du site).',
       'Des données techniques limitées : date de dernière connexion, préférence de thème clair ou sombre, et installation de l’application sur votre téléphone.',
       'Nous ne collectons ni adresse postale, ni donnée bancaire, ni pièce d’identité, ni donnée de géolocalisation.',
     ],
@@ -37,6 +38,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
       'Créer et sécuriser votre compte, vous permettre de vous connecter et de retrouver votre espace personnel.',
       'Gérer la vie de l’église : suivi des membres, demandes pour rejoindre un département, suivi pastoral des demandes de prière et de visite, réponses à vos messages.',
       'Vous informer des activités, cultes et annonces de l’église lorsque vous êtes inscrit.',
+      'Vous envoyer la lettre d’information de l’église uniquement si vous y êtes abonné ; chaque envoi comportera un lien de désinscription.',
       'Nous n’utilisons jamais vos données à des fins publicitaires et ne les vendons à personne.',
     ],
   },
@@ -62,6 +64,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
     body: [
       'Vos données de compte sont conservées tant que votre compte existe.',
       'Les demandes de prière, de visite, de contact et de département sont conservées le temps nécessaire à leur traitement et au suivi pastoral.',
+      'Les abonnés à la newsletter sont conservés jusqu’à leur désinscription ou jusqu’à une demande de suppression.',
       'Vous pouvez demander la suppression de votre compte et de vos données à tout moment : elles sont alors effacées, sauf ce que la loi nous obligerait à conserver.',
     ],
   },
@@ -71,6 +74,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
       'Vous pouvez demander à consulter les données que nous détenons sur vous, les faire corriger, les faire supprimer, ou vous opposer à leur utilisation.',
       `Pour exercer ces droits, écrivez à ${CHURCH.email} ou appelez le ${CHURCH.phone.display}. Nous répondons dans les meilleurs délais.`,
       'Un membre peut aussi mettre à jour son nom, son téléphone et ses informations depuis son espace personnel.',
+      'Un abonné à la newsletter peut se désinscrire à tout moment grâce au lien présent dans chaque email ou en nous écrivant.',
     ],
   },
   {
