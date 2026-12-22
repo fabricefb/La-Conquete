@@ -17,7 +17,7 @@ export {
   // Auth & password recovery
   KeyRound, MessageCircle,
   // Donations page
-  Smartphone, CreditCard, Copy, ClipboardList,
+  Smartphone, CreditCard, Copy, ClipboardList, Printer,
   // Protocol module
   UserCheck, Shirt, UsersRound, FileBarChart, AlertCircle, Info, Timer, CalendarClock,
   // Evangelism pipeline

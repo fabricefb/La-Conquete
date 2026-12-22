@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Bell, CheckCheck, Info, Calendar, FileText, AlertTriangle,
-  Heart, MessageSquare, Loader2,
+  Heart, MessageSquare, Loader2, Mic,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -20,6 +20,7 @@ const NOTIF_ICONS: Record<string, React.ReactNode> = {
   reminder: <Calendar className="h-4 w-4 text-amber-400" />,
   general: <Bell className="h-4 w-4 text-cream/70" />,
   protocol: <Calendar className="h-4 w-4 text-accent-500" />,
+  orator_form: <Mic className="h-4 w-4 text-amber-400" />,
 };
 
 function timeAgo(dateStr: string): string {

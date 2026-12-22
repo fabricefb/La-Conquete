@@ -5,14 +5,15 @@ import { useToast } from '../../contexts/ToastContext';
 import {
   Calendar, Users, Mic, MonitorPlay, Clock, AlertTriangle, Loader2,
   Info, Timer, ChevronDown, ChevronUp, BookOpen, Eye, Send, Copy,
-  RefreshCw, MessageSquare, CheckCircle, Plus, Trash2, Edit3, X, Save,
+  RefreshCw, MessageSquare, CheckCircle, Plus, Trash2, Edit3, X, Save, Printer,
 } from '../../lib/icons';
 import {
   WORSHIP_TYPE_CONFIGS, SERVICE_TYPE_LABELS, STATUS_CONFIG, CULTE_TYPE_GROUPS,
   isTableNotFoundError, formatDate, formatTime, getDeadlineInfo, ORDER_ITEM_TYPES,
   enrichServicesWithDeadlines, BIBLE_BOOKS,
 } from '../admin/tabs/PlanificationTab';
-import type { WorshipService, WorshipOratorForm, WorshipOratorPoint, WorshipOrderItem, WorshipFormLink, WorshipOrderItemType, WorshipServiceType, WorshipFormRecommendation, RecommendationTarget } from '../../types';
+import type { WorshipService, WorshipOratorForm, WorshipOratorPoint, WorshipOrderItem, WorshipFormLink, WorshipOrderItemType, WorshipServiceType, WorshipFormRecommendation, RecommendationTarget, OratorMessageLanguage, OratorMessageType } from '../../types';
+import { ORATOR_LANGUAGE_LABELS, ORATOR_MESSAGE_TYPE_LABELS } from '../../types';
 import { openWhatsApp } from '../../lib/whatsapp';
 
 // ---------------------------------------------------------------------------
@@ -49,6 +50,99 @@ function buildOratorMessage(service: Pick<WorshipService, 'date' | 'time' | 'typ
     `Ce lien expire dans 7 jours.\n\n` +
     `— Département Média & Communication`
   );
+}
+
+/** Colonnes V2 (migration 20261222) pas encore appliquées en base. */
+function isMissingColumnError(err: unknown): boolean {
+  const msg = String((err as { message?: string } | null)?.message || '').toLowerCase();
+  return msg.includes('column') && (msg.includes('does not exist') || msg.includes('schema cache') || msg.includes('could not find'));
+}
+
+function escapeHtml(value: unknown): string {
+  const map: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return String(value ?? '').replace(/[&<>"']/g, (c) => map[c] || c);
+}
+
+/** Fiche orateur imprimable (papier sobre, encre noire) — « Imprimer / PDF ». */
+function printOratorSheet(service: WorshipService, form: WorshipOratorForm, points: WorshipOratorPoint[]) {
+  const typeLabel = SERVICE_TYPE_LABELS[service.type] ?? service.type;
+  const refs: Array<{ book: string; chapter: string; verses: string; text: string }> =
+    Array.isArray(form.bible_references) && form.bible_references.length > 0
+      ? form.bible_references.map((r) => ({ book: r.book, chapter: String(r.chapter ?? ''), verses: String(r.verses ?? ''), text: r.text || '' }))
+      : (form.bible_book ? [{ book: form.bible_book, chapter: form.bible_chapter || '', verses: form.bible_verses || '', text: '' }] : []);
+  const meta: string[] = [];
+  if (form.message_type) meta.push(ORATOR_MESSAGE_TYPE_LABELS[form.message_type] ?? form.message_type);
+  if (form.message_language) meta.push(ORATOR_LANGUAGE_LABELS[form.message_language] ?? form.message_language);
+  if (form.duration_minutes) meta.push(`${form.duration_minutes} min`);
+
+  const block = (label: string, value: string) => value
+    ? `<div class="row"><span class="label">${escapeHtml(label)}</span><span class="value">${escapeHtml(value)}</span></div>`
+    : '';
+  const para = (label: string, value?: string | null) => value
+    ? `<h2>${escapeHtml(label)}</h2><p class="pre">${escapeHtml(value)}</p>`
+    : '';
+
+  const html = `<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Fiche orateur — ${escapeHtml(formatDate(service.date))}</title>
+<style>
+  @page { margin: 18mm 16mm; }
+  * { box-sizing: border-box; }
+  body { font-family: Georgia, 'Times New Roman', serif; color: #111; margin: 0; font-size: 12.5pt; line-height: 1.5; }
+  header { border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 6px; }
+  .kicker { font-family: Arial, Helvetica, sans-serif; font-size: 8.5pt; letter-spacing: .18em; text-transform: uppercase; margin: 0 0 4px; }
+  h1 { font-size: 20pt; margin: 0; line-height: 1.15; }
+  .sub { font-family: Arial, Helvetica, sans-serif; font-size: 10pt; color: #333; margin-top: 4px; }
+  h2 { font-family: Arial, Helvetica, sans-serif; font-size: 8.5pt; letter-spacing: .16em; text-transform: uppercase; margin: 18px 0 4px; border-bottom: 1px solid #999; padding-bottom: 3px; }
+  .row { display: flex; gap: 12px; padding: 3px 0; border-bottom: 1px solid #e2e2e2; }
+  .label { font-family: Arial, Helvetica, sans-serif; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .08em; color: #444; width: 110px; flex: none; padding-top: 2px; }
+  .value { flex: 1; }
+  p { margin: 4px 0; }
+  .pre { white-space: pre-wrap; }
+  ol { margin: 4px 0; padding-left: 20px; }
+  ol li { margin-bottom: 4px; }
+  .verse-text { font-style: italic; color: #222; }
+  footer { margin-top: 28px; padding-top: 8px; border-top: 1px solid #111; font-family: Arial, Helvetica, sans-serif; font-size: 8pt; color: #444; display: flex; justify-content: space-between; }
+</style></head>
+<body>
+  <header>
+    <p class="kicker">Église Évangélique La Conquête · Département Média &amp; Communication</p>
+    <h1>Fiche orateur — ${escapeHtml(typeLabel)}</h1>
+    <div class="sub">${escapeHtml(formatDate(service.date))} · ${escapeHtml(formatTime(service.time))}${meta.length ? ' · ' + escapeHtml(meta.join(' · ')) : ''}</div>
+  </header>
+  <h2>Orateur</h2>
+  ${block('Nom', form.orator_name || service.orator_name || '—')}
+  ${block('Fonction', form.orator_title || '')}
+  ${block('Assemblée', form.orator_church || '')}
+  ${block('Téléphone', form.orator_phone || '')}
+  ${block('E-mail', form.orator_email || '')}
+  <h2>Thème du message</h2>
+  ${block('Thème', form.theme || '—')}
+  ${block('Sous-thème', form.sub_theme || '')}
+  ${refs.length > 0 ? `<h2>Versets bibliques</h2>${refs.map((r) => `<p><strong>${escapeHtml(r.book)} ${escapeHtml(r.chapter)}:${escapeHtml(r.verses)}</strong>${r.text ? ` <span class="verse-text">— ${escapeHtml(r.text)}</span>` : ''}</p>`).join('')}` : ''}
+  ${points.length > 0 ? `<h2>Grands points du message</h2><ol>${points.map((p) => `<li><strong>${escapeHtml(p.title)}</strong>${p.description ? ` — ${escapeHtml(p.description)}` : ''}</li>`).join('')}</ol>` : ''}
+  ${para('Résumé', form.summary)}
+  ${para('Remarques', form.remarks)}
+  <footer>
+    <span>Réf. ${escapeHtml(String(form.id || '').slice(0, 8).toUpperCase())}${(form.edit_count ?? 0) > 0 ? ` · modifié ${form.edit_count} fois` : ''}</span>
+    <span>Édité le ${escapeHtml(new Date().toLocaleDateString('fr-FR'))}</span>
+  </footer>
+</body></html>`;
+
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+  document.body.appendChild(iframe);
+  const win = iframe.contentWindow;
+  if (!win) { iframe.remove(); return; }
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  const cleanup = () => { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); };
+  win.addEventListener('afterprint', () => setTimeout(cleanup, 500));
+  setTimeout(() => {
+    try { win.focus(); win.print(); } catch { /* impression indisponible */ }
+    setTimeout(cleanup, 60000);
+  }, 300);
 }
 
 // ---------------------------------------------------------------------------
@@ -96,6 +190,13 @@ function AdminOratorForm({
   const [bibleVerses, setBibleVerses] = useState(existingForm?.bible_verses || '');
   const [summary, setSummary] = useState(existingForm?.summary || '');
   const [remarks, setRemarks] = useState(existingForm?.remarks || '');
+  const [phone, setPhone] = useState(existingForm?.orator_phone || '');
+  const [email, setEmail] = useState(existingForm?.orator_email || '');
+  const [title, setTitle] = useState(existingForm?.orator_title || '');
+  const [church, setChurch] = useState(existingForm?.orator_church || '');
+  const [messageLanguage, setMessageLanguage] = useState<OratorMessageLanguage>((existingForm?.message_language as OratorMessageLanguage) || 'francais');
+  const [messageType, setMessageType] = useState<OratorMessageType>((existingForm?.message_type as OratorMessageType) || 'predication');
+  const [duration, setDuration] = useState(existingForm?.duration_minutes != null ? String(existingForm.duration_minutes) : '');
   const [points, setPoints] = useState(
     existingForm ? [] : [{ title: '', description: '' }]
   );
@@ -105,10 +206,18 @@ function AdminOratorForm({
       addToast({ type: 'error', message: 'Nom de l\'orateur et thème sont requis.' });
       return;
     }
+    if (duration.trim() !== '') {
+      const d = Number(duration);
+      if (!Number.isInteger(d) || d < 5 || d > 240) {
+        addToast({ type: 'error', message: 'La durée doit être un nombre de minutes entre 5 et 240.' });
+        return;
+      }
+    }
     setSaving(true);
     try {
-      // Upsert orator form
-      const formData = {
+      const now = new Date().toISOString();
+      // Champs historiques + champs V2 (migration 20261222)
+      const baseData = {
         service_id: service.id,
         orator_name: name.trim(),
         theme: theme.trim(),
@@ -120,15 +229,37 @@ function AdminOratorForm({
         remarks: remarks.trim() || null,
         status: 'submitted',
       };
+      const v2Data = {
+        orator_phone: normalizeCongolesePhone(phone) || null,
+        orator_email: email.trim().toLowerCase() || null,
+        orator_title: title.trim() || null,
+        orator_church: church.trim() || null,
+        message_language: messageLanguage,
+        message_type: messageType,
+        duration_minutes: duration.trim() !== '' ? Number(duration) : null,
+      };
 
       let formId = existingForm?.id;
       if (existingForm) {
-        const { error } = await supabase.from('worship_orator_forms').update(formData).eq('id', existingForm.id);
-        if (error) throw error;
+        const res = await supabase.from('worship_orator_forms').update({ ...baseData, ...v2Data, updated_at: now }).eq('id', existingForm.id);
+        if (res.error && isMissingColumnError(res.error)) {
+          // Migration V2 pas encore appliquée : on enregistre les champs historiques.
+          const retry = await supabase.from('worship_orator_forms').update(baseData).eq('id', existingForm.id);
+          if (retry.error) throw retry.error;
+        } else if (res.error) {
+          throw res.error;
+        }
       } else {
-        const { data, error } = await supabase.from('worship_orator_forms').insert({ ...formData, submitted_at: new Date().toISOString() }).select().single();
-        if (error) throw error;
-        formId = data?.id;
+        const res = await supabase.from('worship_orator_forms').insert({ ...baseData, ...v2Data, submitted_at: now, first_submitted_at: now }).select().single();
+        if (res.error && isMissingColumnError(res.error)) {
+          const retry = await supabase.from('worship_orator_forms').insert({ ...baseData, submitted_at: now }).select().single();
+          if (retry.error) throw retry.error;
+          formId = retry.data?.id;
+        } else if (res.error) {
+          throw res.error;
+        } else {
+          formId = res.data?.id;
+        }
       }
 
       // Save points (only for new submissions, existing points were loaded from DB)
@@ -187,6 +318,23 @@ function AdminOratorForm({
         </div>
       </div>
 
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div><label className={labelCls}>Téléphone / WhatsApp</label><input className={inputCls} value={phone} onChange={e => setPhone(e.target.value)} placeholder="0812 345 678" inputMode="tel" /></div>
+        <div><label className={labelCls}>Fonction / titre</label><input className={inputCls} value={title} onChange={e => setTitle(e.target.value)} placeholder="Pasteur, Évangéliste, Ancien…" /></div>
+        <div><label className={labelCls}>Assemblée d'origine</label><input className={inputCls} value={church} onChange={e => setChurch(e.target.value)} placeholder="Église locale" /></div>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div><label className={labelCls}>E-mail</label><input className={inputCls} type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="nom@exemple.com" /></div>
+        <div><label className={labelCls}>Type de message</label><select className={inputCls} value={messageType} onChange={e => setMessageType(e.target.value as OratorMessageType)}>
+          {(Object.keys(ORATOR_MESSAGE_TYPE_LABELS) as OratorMessageType[]).map(k => <option key={k} value={k} className="bg-[#161616]">{ORATOR_MESSAGE_TYPE_LABELS[k]}</option>)}
+        </select></div>
+        <div><label className={labelCls}>Langue</label><select className={inputCls} value={messageLanguage} onChange={e => setMessageLanguage(e.target.value as OratorMessageLanguage)}>
+          {(Object.keys(ORATOR_LANGUAGE_LABELS) as OratorMessageLanguage[]).map(k => <option key={k} value={k} className="bg-[#161616]">{ORATOR_LANGUAGE_LABELS[k]}</option>)}
+        </select></div>
+        <div><label className={labelCls}>Durée (min)</label><input className={inputCls} type="number" min={5} max={240} step={5} value={duration} onChange={e => setDuration(e.target.value)} placeholder="35" /></div>
+      </div>
+
       {/* Points du message */}
       <div>
         <div className="flex items-center justify-between mb-1.5">
@@ -231,7 +379,7 @@ function SendOratorPanel({
   const [saving, setSaving] = useState<'whatsapp' | 'copy' | null>(null);
   const [token] = useState(() => link?.token || generateToken());
 
-  const url = `${BASE_URL}/#/form-culte/${token}`;
+  const url = `${BASE_URL}/#/form-orateur/${token}`;
   const typeLabel = SERVICE_TYPE_LABELS[service.type] ?? service.type;
   const greeting = name.trim() || service.orator_name || '';
   const message = buildOratorMessage(service, url, greeting);
@@ -721,24 +869,53 @@ function ServiceRow({
   const [editOrator, setEditOrator] = useState(false);
   const [editOrder, setEditOrder] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const { user } = useAuth();
+  const { addToast } = useToast();
   const typeCfg = WORSHIP_TYPE_CONFIGS[service.type];
   const accentColor = typeCfg?.color ?? 'text-cream';
   const typeLabel = SERVICE_TYPE_LABELS[service.type] ?? service.type;
   const hasContent = !!oratorForm || orderItems.length > 0;
+  const processed = Boolean(oratorForm?.processed_at);
 
-  const copyLink = async (token: string, _label: string) => {
+  const linkRoute = (link: Pick<WorshipFormLink, 'link_type'>) => (link.link_type === 'orator' ? 'form-orateur' : 'form-culte');
+
+  const copyLink = async (link: WorshipFormLink) => {
     try {
-      await navigator.clipboard.writeText(`${BASE_URL}/#/form-culte/${token}`);
+      await navigator.clipboard.writeText(`${BASE_URL}/#/${linkRoute(link)}/${link.token}`);
     } catch { /* clipboard unavailable */ }
   };
 
   const sendLinkWA = (link: WorshipFormLink) => {
     const formType = link.link_type === 'orator' ? 'orateur' : 'président';
-    const message = `Bonjour ${link.recipient_name || ''},\n\nVoici le lien pour remplir le formulaire ${formType} du culte du ${formatDate(service.date)} :\n\n${BASE_URL}/#/form-culte/${link.token}\n\nCe lien expire dans 7 jours.`;
+    const message = `Bonjour ${link.recipient_name || ''},\n\nVoici le lien pour remplir le formulaire ${formType} du culte du ${formatDate(service.date)} :\n\n${BASE_URL}/#/${linkRoute(link)}/${link.token}\n\nCe lien expire dans 7 jours.`;
     openWhatsApp(link.recipient_phone, message);
     void Promise.resolve(
       supabase.from('worship_form_links').update({ sent_at: new Date().toISOString() }).eq('id', link.id),
     ).catch(() => undefined);
+  };
+
+  const toggleProcessed = async () => {
+    if (!oratorForm) return;
+    setProcessing(true);
+    const nextAt = processed ? null : new Date().toISOString();
+    const { error } = await supabase
+      .from('worship_orator_forms')
+      .update({ processed_at: nextAt, processed_by: nextAt ? (user?.id ?? null) : null, updated_at: new Date().toISOString() })
+      .eq('id', oratorForm.id);
+    if (error) {
+      addToast({
+        type: 'error',
+        message: isMissingColumnError(error)
+          ? 'Exécutez la migration SQL 20261222 pour activer le suivi de traitement.'
+          : (error.message || 'Impossible de mettre à jour le statut.'),
+      });
+      setProcessing(false);
+      return;
+    }
+    addToast({ type: 'success', message: nextAt ? 'Formulaire marqué comme traité' : 'Formulaire rouvert' });
+    setProcessing(false);
+    onRefresh();
   };
 
   const sendProgramWA = () => {
@@ -748,10 +925,30 @@ function ServiceRow({
       message += `Culte: ${formatDate(service.date)} ${formatTime(service.time)}\n`;
       message += `Type: ${typeLabel}\n\n`;
       message += `*Orateur:* ${oratorForm.orator_name || service.orator_name || '-'}\n`;
+      if (oratorForm.orator_title) message += `*Fonction:* ${oratorForm.orator_title}\n`;
+      if (oratorForm.orator_church) message += `*Assemblée:* ${oratorForm.orator_church}\n`;
+      if (oratorForm.orator_phone) message += `*Téléphone / WhatsApp:* ${oratorForm.orator_phone}\n`;
+      if (oratorForm.orator_email) message += `*E-mail:* ${oratorForm.orator_email}\n`;
       message += `*Thème:* ${oratorForm.theme || '-'}\n`;
       if (oratorForm.sub_theme) message += `*Sous-thème:* ${oratorForm.sub_theme}\n`;
-      if (oratorForm.bible_book && oratorForm.bible_chapter && oratorForm.bible_verses)
+      const meta: string[] = [];
+      if (oratorForm.message_type) meta.push(ORATOR_MESSAGE_TYPE_LABELS[oratorForm.message_type] ?? oratorForm.message_type);
+      if (oratorForm.message_language) meta.push(ORATOR_LANGUAGE_LABELS[oratorForm.message_language] ?? oratorForm.message_language);
+      if (oratorForm.duration_minutes) meta.push(`${oratorForm.duration_minutes} min`);
+      if (meta.length > 0) message += `*Format:* ${meta.join(' · ')}\n`;
+      const refs = Array.isArray(oratorForm.bible_references) && oratorForm.bible_references.length > 0
+        ? oratorForm.bible_references
+        : null;
+      if (refs) {
+        message += `*Versets bibliques:*\n`;
+        refs.forEach((r, i) => {
+          message += `${i + 1}. ${r.book} ${r.chapter}:${r.verses}`;
+          if (r.text) message += ` — « ${r.text} »`;
+          message += '\n';
+        });
+      } else if (oratorForm.bible_book && oratorForm.bible_chapter && oratorForm.bible_verses) {
         message += `*Verset:* ${oratorForm.bible_book} ${oratorForm.bible_chapter}:${oratorForm.bible_verses}\n`;
+      }
       if (oratorPoints.length > 0) {
         message += `\n*Points du message:*\n`;
         oratorPoints.forEach((p, i) => {
@@ -796,9 +993,28 @@ function ServiceRow({
             )}
             {service.form_deadline_at && <DeadlineChip deadlineAt={service.form_deadline_at} />}
             {oratorForm ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-green-500/15 px-2 py-0.5 text-[10px] font-medium text-green-300">
-                <CheckCircle className="h-2.5 w-2.5" /> Formulaire reçu
-              </span>
+              <>
+                <span className="inline-flex items-center gap-1 rounded-full bg-green-500/15 px-2 py-0.5 text-[10px] font-medium text-green-300">
+                  <CheckCircle className="h-2.5 w-2.5" /> Formulaire reçu
+                </span>
+                {(oratorForm.edit_count ?? 0) > 0 && (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-300"
+                    title={`Modifié ${oratorForm.edit_count} fois après l'envoi initial`}
+                  >
+                    <RefreshCw className="h-2.5 w-2.5" /> Modifié{(oratorForm.edit_count ?? 0) > 1 ? ` ×${oratorForm.edit_count}` : ''}
+                  </span>
+                )}
+                {processed ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                    <CheckCircle className="h-2.5 w-2.5" /> Traité
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-300/90">
+                    <Timer className="h-2.5 w-2.5" /> À traiter
+                  </span>
+                )}
+              </>
             ) : oratorLink?.sent_at ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-accent-400/15 px-2 py-0.5 text-[10px] font-medium text-accent-300">
                 <Send className="h-2.5 w-2.5" /> Envoyé
@@ -855,7 +1071,7 @@ function ServiceRow({
             {oratorForm ? 'Partager le lien' : oratorLink?.sent_at ? 'Renvoyer au prédicateur' : 'Envoyer au prédicateur'}
           </button>
           {oratorLink && (
-            <button onClick={() => copyLink(oratorLink.token, 'orateur')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-muted hover:text-cream text-[11px] transition-colors border border-white/10" title="Copier le lien du formulaire orateur">
+            <button onClick={() => copyLink(oratorLink)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-muted hover:text-cream text-[11px] transition-colors border border-white/10" title="Copier le lien du formulaire orateur">
               <Copy className="h-3 w-3" /> Lien orateur
             </button>
           )}
@@ -863,7 +1079,7 @@ function ServiceRow({
           {/* President link actions */}
           {presidentLink ? (
             <>
-              <button onClick={() => copyLink(presidentLink.token, 'président')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-muted hover:text-cream text-[11px] transition-colors border border-white/10" title="Copier le lien président">
+              <button onClick={() => copyLink(presidentLink)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-muted hover:text-cream text-[11px] transition-colors border border-white/10" title="Copier le lien président">
                 <Copy className="h-3 w-3" /> Lien président
               </button>
               <button onClick={() => sendLinkWA(presidentLink)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-green-500/10 hover:bg-green-500/20 text-green-400/70 hover:text-green-400 text-[11px] transition-colors border border-green-500/15" title="Envoyer par WhatsApp">
@@ -889,7 +1105,14 @@ function ServiceRow({
           )}
 
           {/* Preview form */}
-          <button onClick={() => window.open(`/#/form-culte/${oratorLink?.token || presidentLink?.token}`, '_blank', 'noopener,noreferrer')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 text-[11px] transition-colors border border-blue-500/15" title="Prévisualiser le formulaire" disabled={!oratorLink && !presidentLink}>
+          <button
+            onClick={() => {
+              const link = oratorLink || presidentLink;
+              if (!link) return;
+              window.open(`/#/${linkRoute(link)}/${link.token}`, '_blank', 'noopener,noreferrer');
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 text-[11px] transition-colors border border-blue-500/15" title="Prévisualiser le formulaire" disabled={!oratorLink && !presidentLink}
+          >
             <Eye className="h-3 w-3" /> Aperçu
           </button>
         </div>
@@ -946,16 +1169,81 @@ function ServiceRow({
       {expanded && !editOrator && !editOrder && (
         <div className="border-t border-white/5 px-3.5 sm:px-4 py-3 space-y-3 bg-white/[0.02]">
           {oratorForm && (
-            <div className="bg-amber-500/5 rounded-lg p-3 border border-amber-500/10 space-y-1.5">
-              <p className="text-[10px] text-amber-400 font-medium uppercase tracking-wider">Formulaire Orateur</p>
+            <div className="bg-amber-500/5 rounded-lg p-3 border border-amber-500/10 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[10px] text-amber-400 font-medium uppercase tracking-wider">Formulaire Orateur</p>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => printOratorSheet(service, oratorForm, oratorPoints)}
+                    className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-muted hover:text-cream transition-colors"
+                    title="Imprimer la fiche orateur (PDF)"
+                  >
+                    <Printer className="h-3 w-3" /> Imprimer / PDF
+                  </button>
+                  <button
+                    onClick={toggleProcessed}
+                    disabled={processing}
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium transition-colors disabled:opacity-50 border ${processed ? 'border-white/10 bg-white/5 text-muted hover:text-cream' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'}`}
+                    title={processed ? 'Rouvrir le formulaire (non traité)' : 'Marquer comme traité'}
+                  >
+                    {processing ? <Loader2 className="h-3 w-3 animate-spin" /> : processed ? <RefreshCw className="h-3 w-3" /> : <CheckCircle className="h-3 w-3" />}
+                    {processed ? 'Rouvrir' : 'Marquer traité'}
+                  </button>
+                </div>
+              </div>
+
               <p className="text-sm font-medium text-cream">{oratorForm.theme}</p>
               {oratorForm.sub_theme && <p className="text-xs text-cream/70">Sous-thème : {oratorForm.sub_theme}</p>}
-              {oratorForm.bible_book && oratorForm.bible_chapter && oratorForm.bible_verses && (
+
+              {(oratorForm.message_type || oratorForm.message_language || oratorForm.duration_minutes) && (
+                <div className="flex flex-wrap gap-1.5">
+                  {oratorForm.message_type && (
+                    <span className="rounded-full bg-white/5 border border-white/10 px-2 py-0.5 text-[10px] text-cream/80">{ORATOR_MESSAGE_TYPE_LABELS[oratorForm.message_type] ?? oratorForm.message_type}</span>
+                  )}
+                  {oratorForm.message_language && (
+                    <span className="rounded-full bg-white/5 border border-white/10 px-2 py-0.5 text-[10px] text-cream/80">{ORATOR_LANGUAGE_LABELS[oratorForm.message_language] ?? oratorForm.message_language}</span>
+                  )}
+                  {oratorForm.duration_minutes ? (
+                    <span className="rounded-full bg-white/5 border border-white/10 px-2 py-0.5 text-[10px] text-cream/80">{oratorForm.duration_minutes} min</span>
+                  ) : null}
+                </div>
+              )}
+
+              {(oratorForm.orator_title || oratorForm.orator_church || oratorForm.orator_phone || oratorForm.orator_email) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] text-muted">
+                  {oratorForm.orator_title && <span><span className="text-cream/60">Fonction :</span> {oratorForm.orator_title}</span>}
+                  {oratorForm.orator_church && <span><span className="text-cream/60">Assemblée :</span> {oratorForm.orator_church}</span>}
+                  {oratorForm.orator_phone && <span><span className="text-cream/60">Tél. / WhatsApp :</span> {oratorForm.orator_phone}</span>}
+                  {oratorForm.orator_email && <span><span className="text-cream/60">E-mail :</span> {oratorForm.orator_email}</span>}
+                </div>
+              )}
+
+              {Array.isArray(oratorForm.bible_references) && oratorForm.bible_references.length > 0 ? (
+                <ul className="space-y-1">
+                  {oratorForm.bible_references.map((r, i) => (
+                    <li key={`${r.book}-${r.chapter}-${r.verses}-${i}`} className="text-xs text-muted">
+                      <span className="inline-flex items-center gap-1 font-medium text-cream/85">
+                        <BookOpen className="h-3 w-3" />{r.book} {r.chapter}:{r.verses}
+                      </span>
+                      {r.text ? <span className="block pl-4 text-[11px] italic text-cream/60 leading-relaxed">{r.text}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : oratorForm.bible_book && oratorForm.bible_chapter && oratorForm.bible_verses ? (
                 <p className="text-xs text-muted flex items-center gap-1">
                   <BookOpen className="h-3 w-3" />
                   {oratorForm.bible_book} {oratorForm.bible_chapter}:{oratorForm.bible_verses}
                 </p>
+              ) : null}
+
+              {(oratorForm.edit_count ?? 0) > 0 && (
+                <p className="text-[10px] text-amber-300/80">
+                  Modifié {oratorForm.edit_count} fois après l'envoi initial
+                  {oratorForm.first_submitted_at ? ` (1er envoi le ${new Date(oratorForm.first_submitted_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })})` : ''}
+                  {oratorForm.processed_at ? ` · traité le ${new Date(oratorForm.processed_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}` : ''}.
+                </p>
               )}
+
               {oratorPoints.length > 0 && (
                 <ul className="mt-1.5 space-y-1">
                   {oratorPoints.map(p => (
@@ -965,6 +1253,19 @@ function ServiceRow({
                     </li>
                   ))}
                 </ul>
+              )}
+
+              {oratorForm.summary && (
+                <div>
+                  <p className="text-[10px] uppercase tracking-wider text-muted/70 mb-0.5">Résumé</p>
+                  <p className="text-[11px] text-cream/75 whitespace-pre-wrap leading-relaxed">{oratorForm.summary}</p>
+                </div>
+              )}
+              {oratorForm.remarks && (
+                <div>
+                  <p className="text-[10px] uppercase tracking-wider text-muted/70 mb-0.5">Remarques</p>
+                  <p className="text-[11px] text-cream/75 whitespace-pre-wrap leading-relaxed">{oratorForm.remarks}</p>
+                </div>
               )}
             </div>
           )}
@@ -984,6 +1285,11 @@ function ServiceRow({
                         <span className="font-medium text-cream/80">{r.author_name}</span>
                         {r.author_role && <span>· {r.author_role}</span>}
                         <span>· {new Date(r.created_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}</span>
+                        {r.acknowledged_at && (
+                          <span className="text-emerald-400/80" title="L'orateur a pris connaissance de cette recommandation">
+                            · Lu le {new Date(r.acknowledged_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}
+                          </span>
+                        )}
                         <span className={`ml-auto rounded-full px-1.5 py-0.5 ${r.target === 'orator' ? 'bg-blue-500/15 text-blue-300' : 'bg-accent-400/15 text-accent-300'}`}>
                           {r.target === 'orator' ? 'À l’orateur' : 'Département'}
                         </span>
@@ -1276,10 +1582,11 @@ export function MediaCenterSection({ accentColor }: { accentColor?: string }) {
       )}
 
       {/* Stats bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
         {[
           { label: 'Cultes à venir', value: services.length, icon: Calendar, color: 'text-blue-400' },
           { label: 'Formulaires remplis', value: Object.keys(oratorForms).length, icon: CheckCircle, color: 'text-green-400' },
+          { label: 'À traiter', value: Object.values(oratorForms).filter(f => !f.form.processed_at).length, icon: Timer, color: 'text-amber-400' },
           { label: 'Ordres créés', value: Object.keys(orderItemsMap).filter(k => orderItemsMap[k].length > 0).length, icon: BookOpen, color: 'text-purple-400' },
           { label: 'Liens générés', value: formLinks.length, icon: Send, color: 'text-amber-400' },
         ].map(stat => (

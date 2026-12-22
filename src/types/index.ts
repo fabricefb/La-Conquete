@@ -268,7 +268,7 @@ export interface ThemeSettings {
 export interface Notification {
   id: string;
   user_id: string;
-  type: 'prayer_prayed' | 'service_assigned' | 'service_accepted' | 'service_declined' | 'role_approved' | 'role_rejected' | 'new_post' | 'new_comment' | 'daily_thought' | 'general' | 'visitor_assigned' | 'onboarding_reminder' | 'tag_mention' | 'dept_request_approved' | 'dept_request_received' | 'communique_published' | 'bureau_vote' | 'donation_received';
+  type: 'prayer_prayed' | 'service_assigned' | 'service_accepted' | 'service_declined' | 'role_approved' | 'role_rejected' | 'new_post' | 'new_comment' | 'daily_thought' | 'general' | 'visitor_assigned' | 'onboarding_reminder' | 'tag_mention' | 'dept_request_approved' | 'dept_request_received' | 'communique_published' | 'bureau_vote' | 'donation_received' | 'orator_form';
   title: string;
   body: string | null;
   link: string | null;
@@ -1033,7 +1033,7 @@ export interface NotificationItem {
   user_id: string;
   title: string;
   message: string;
-  type: 'prayer_prayed' | 'service_assigned' | 'service_accepted' | 'service_declined' | 'role_approved' | 'role_rejected' | 'new_post' | 'new_comment' | 'daily_thought' | 'general' | 'visitor_assigned' | 'onboarding_reminder' | 'protocol' | 'tag_mention' | 'dept_request_approved' | 'dept_request_received' | 'communique_published' | 'bureau_vote' | 'donation_received' | 'assignment' | 'reminder' | 'alert' | 'info' | 'visit' | 'prayer';
+  type: 'prayer_prayed' | 'service_assigned' | 'service_accepted' | 'service_declined' | 'role_approved' | 'role_rejected' | 'new_post' | 'new_comment' | 'daily_thought' | 'general' | 'visitor_assigned' | 'onboarding_reminder' | 'protocol' | 'orator_form' | 'tag_mention' | 'dept_request_approved' | 'dept_request_received' | 'communique_published' | 'bureau_vote' | 'donation_received' | 'assignment' | 'reminder' | 'alert' | 'info' | 'visit' | 'prayer';
   is_read: boolean;
   link?: string;
   created_at: string;
@@ -1196,6 +1196,29 @@ export interface WorshipService {
   updated_at: string;
 }
 
+export type OratorMessageLanguage = 'francais' | 'lingala' | 'swahili';
+export type OratorMessageType = 'predication' | 'enseignement' | 'temoignage';
+
+export const ORATOR_LANGUAGE_LABELS: Record<OratorMessageLanguage, string> = {
+  francais: 'Français',
+  lingala: 'Lingala',
+  swahili: 'Swahili',
+};
+
+export const ORATOR_MESSAGE_TYPE_LABELS: Record<OratorMessageType, string> = {
+  predication: 'Prédication',
+  enseignement: 'Enseignement',
+  temoignage: 'Témoignage',
+};
+
+export interface OratorBibleReference {
+  book: string;
+  book_number: number | null;
+  chapter: string;
+  verses: string;
+  text?: string;
+}
+
 export interface WorshipOratorForm {
   id: string;
   service_id: string;
@@ -1211,6 +1234,19 @@ export interface WorshipOratorForm {
   submitted_at: string | null;
   created_at: string;
   updated_at: string;
+  /* Formulaire V2 (colonnes ajoutées par 20261222000000) */
+  orator_phone?: string | null;
+  orator_email?: string | null;
+  orator_title?: string | null;
+  orator_church?: string | null;
+  message_language?: OratorMessageLanguage | null;
+  message_type?: OratorMessageType | null;
+  duration_minutes?: number | null;
+  bible_references?: OratorBibleReference[] | null;
+  first_submitted_at?: string | null;
+  edit_count?: number | null;
+  processed_at?: string | null;
+  processed_by?: string | null;
 }
 
 export interface WorshipOratorPoint {
@@ -1262,6 +1298,7 @@ export interface WorshipFormRecommendation {
   target: RecommendationTarget;
   content: string;
   created_at: string;
+  acknowledged_at?: string | null;
 }
 
 // ═══════ MODULE 7 — Évangélisation ═══════

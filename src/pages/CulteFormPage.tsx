@@ -63,7 +63,7 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
   const [remarks, setRemarks] = useState('');
   const [points, setPoints] = useState<typeof ORATOR_POINT_FIELDS[]>([{ ...ORATOR_POINT_FIELDS }]);
   const [existingForm, setExistingForm] = useState<WorshipOratorForm | null>(null);
-  const [oratorRecommendations, setOratorRecommendations] = useState<WorshipFormRecommendation[]>([]);
+  const [oratorRecommendations] = useState<WorshipFormRecommendation[]>([]);
 
   // President order state
   const [presidentName, setPresidentName] = useState('');
@@ -129,6 +129,14 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
       }
 
       const linkData = bundle.link;
+
+      /* Le formulaire orateur V2 dispose de sa page dédiée : les liens
+         historiques #/form-culte/<jeton> déjà envoyés y basculent. */
+      if (linkData.link_type === 'orator') {
+        window.location.hash = '#/form-orateur/' + encodeURIComponent(token);
+        return;
+      }
+
       setLink(linkData);
 
       const svc = enrichWithDeadline(bundle.service);
@@ -137,43 +145,18 @@ export function CulteFormPage({ token }: CulteFormPageProps) {
       // Gates — bloquantes dans tous les cas, y compris pour une mise à jour :
       // la date limite et l'expiration du lien sont définitives (le serveur
       // les vérifie aussi à chaque soumission).
-      if (linkData.link_type === 'orator') {
-        const formData = bundle.existingForm;
-        if (formData) {
-          setExistingForm(formData);
-          setOratorName(formData.orator_name || '');
-          setTheme(formData.theme || '');
-          setSubTheme(formData.sub_theme || '');
-          setBibleBook(formData.bible_book || '');
-          setBibleChapter(formData.bible_chapter || '');
-          const verseParts = ((formData.bible_verses || '') as string).split(';').map((v: string) => v.trim());
-          setBibleVerses(verseParts[0] || '');
-          setExtraVerses([verseParts[1] || '', verseParts[2] || '']);
-          setSummary(formData.summary || '');
-          setRemarks(formData.remarks || '');
-
-          if (bundle.points.length > 0) {
-            setPoints(bundle.points.map(p => ({ title: p.title, description: p.description || '' })));
-          }
-
-          setOratorRecommendations(bundle.recommendations);
-        } else {
-          setOratorName(svc.orator_name || '');
-        }
+      // Seul le lien président arrive ici (l'orateur est redirigé vers sa page V2).
+      if (bundle.orderItems.length > 0) {
+        setExistingOrder(bundle.orderItems);
+        setOrderItems(bundle.orderItems.map(i => ({
+          item_type: i.item_type,
+          custom_label: i.custom_label || '',
+          notes: i.notes || '',
+          duration_minutes: i.duration_minutes,
+          position: i.position,
+        })));
       } else {
-        // President
-        if (bundle.orderItems.length > 0) {
-          setExistingOrder(bundle.orderItems);
-          setOrderItems(bundle.orderItems.map(i => ({
-            item_type: i.item_type,
-            custom_label: i.custom_label || '',
-            notes: i.notes || '',
-            duration_minutes: i.duration_minutes,
-            position: i.position,
-          })));
-        } else {
-          setPresidentName(svc.president_name || '');
-        }
+        setPresidentName(svc.president_name || '');
       }
 
       // 4. Gates — bloquantes (le lien et la date limite sont définitifs)

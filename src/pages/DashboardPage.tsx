@@ -150,6 +150,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
 
   // ── Espace Pastoral: Accordion & Form State ────────────────────
   const [openAccordion, setOpenAccordion] = useState<number | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [pastoralPrayerForm, setPastoralPrayerForm] = useState({ name: '', email: '', content: '', hideName: false, visibility: 'public' as 'public' | 'pastoral' | 'confidentiel' });
   const [pastoralPrayerSubmitting, setPastoralPrayerSubmitting] = useState(false);
   const [evalAnswers, setEvalAnswers] = useState<Record<number, number>>({});
@@ -2679,45 +2680,67 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                   <h2 className="text-headline-md dash-title !font-extrabold text-cream">Mon Compte</h2>
                 </div>
 
-                <div className="glass-card p-5 sm:p-6">
-                  <p className="text-sm font-medium text-cream mb-1">Changer mon mot de passe</p>
-                  <p className="text-xs text-muted mb-4">
-                    {user?.app_metadata?.provider === 'google'
-                      ? 'Votre compte a été créé avec Google. Définir un mot de passe ici permettra aussi la connexion directe avec votre adresse e-mail.'
-                      : 'Choisissez un mot de passe difficile à deviner, différent de vos autres comptes.'}
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-medium text-muted mb-1.5">Nouveau mot de passe</label>
-                      <input
-                        type="password"
-                        value={pwForm.next}
-                        onChange={(e) => setPwForm((f) => ({ ...f, next: e.target.value }))}
-                        autoComplete="new-password"
-                        className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition"
-                        placeholder="••••••••"
-                      />
+                <div className="glass-card overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setAccountOpen(o => !o)}
+                    aria-expanded={accountOpen}
+                    className="w-full p-5 flex items-center justify-between gap-3 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-500/10">
+                        <KeyRound className="h-[18px] w-[18px] text-slate-300" />
+                      </div>
+                      <div>
+                        <span className="block text-sm sm:text-base font-semibold text-cream">Mot de passe et sécurité</span>
+                        <span className="block text-xs text-muted mt-0.5">
+                          {user?.app_metadata?.provider === 'google' ? 'Compte Google — définir un mot de passe' : 'Changer mon mot de passe'}
+                        </span>
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-xs font-medium text-muted mb-1.5">Confirmer le mot de passe</label>
-                      <input
-                        type="password"
-                        value={pwForm.confirm}
-                        onChange={(e) => setPwForm((f) => ({ ...f, confirm: e.target.value }))}
-                        autoComplete="new-password"
-                        className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition"
-                        placeholder="••••••••"
-                      />
+                    <ChevronDown className={`h-5 w-5 shrink-0 text-muted transition-transform duration-300 ${accountOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  <div className={`overflow-hidden transition-all duration-300 ${accountOpen ? 'max-h-[1200px] opacity-100' : 'max-h-0 opacity-0'}`}>
+                    <div className="border-t border-line p-5 sm:p-6">
+                      <p className="text-xs text-muted mb-4">
+                        {user?.app_metadata?.provider === 'google'
+                          ? 'Votre compte a été créé avec Google. Définir un mot de passe ici permettra aussi la connexion directe avec votre adresse e-mail.'
+                          : 'Choisissez un mot de passe difficile à deviner, différent de vos autres comptes.'}
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-medium text-muted mb-1.5">Nouveau mot de passe</label>
+                          <input
+                            type="password"
+                            value={pwForm.next}
+                            onChange={(e) => setPwForm((f) => ({ ...f, next: e.target.value }))}
+                            autoComplete="new-password"
+                            className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition"
+                            placeholder="••••••••"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-muted mb-1.5">Confirmer le mot de passe</label>
+                          <input
+                            type="password"
+                            value={pwForm.confirm}
+                            onChange={(e) => setPwForm((f) => ({ ...f, confirm: e.target.value }))}
+                            autoComplete="new-password"
+                            className="w-full px-4 py-3 rounded-xl bg-white/5 border border-line text-cream text-sm outline-none focus:border-accent-400/50 transition"
+                            placeholder="••••••••"
+                          />
+                        </div>
+                      </div>
+                      <div className="mt-4 flex justify-end">
+                        <button
+                          onClick={handlePasswordChange}
+                          disabled={pwBusy || !pwForm.next || !pwForm.confirm}
+                          className="btn-gold w-full sm:w-auto px-5 py-2.5 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {pwBusy ? 'Enregistrement…' : 'Mettre à jour le mot de passe'}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                  <div className="mt-4 flex justify-end">
-                    <button
-                      onClick={handlePasswordChange}
-                      disabled={pwBusy || !pwForm.next || !pwForm.confirm}
-                      className="btn-gold px-5 py-2.5 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {pwBusy ? 'Enregistrement…' : 'Mettre à jour le mot de passe'}
-                    </button>
                   </div>
                 </div>
               </section>
@@ -2938,7 +2961,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                ═══════════════════════════════════════════════════════ */}
             <EvtReveal delay={8}>
               <section className="mb-10">
-                <div className="flex items-center justify-between mb-5">
+                <div className="flex flex-col gap-3 mb-5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-400/10">
                       <Sparkles className="h-5 w-5 text-accent-400" />
@@ -2950,9 +2973,9 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                   {!testimonySubmitted && (
                     <button
                       onClick={() => setShowTestimonyForm(p => !p)}
-                      className="btn-ghost text-sm flex items-center gap-1.5"
+                      className="btn-ghost text-xs sm:text-sm px-3.5 py-2 flex items-center gap-1.5 self-start sm:self-auto shrink-0"
                     >
-                      <Plus className={`h-4 w-4 transition-transform duration-200 ${showTestimonyForm ? 'rotate-45' : ''}`} />
+                      <Plus className={`h-3.5 w-3.5 sm:h-4 sm:w-4 transition-transform duration-200 ${showTestimonyForm ? 'rotate-45' : ''}`} />
                       Partager mon témoignage
                     </button>
                   )}
@@ -3004,12 +3027,12 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                       />
                       Publier anonymement
                     </label>
-                    <div className="flex items-center gap-3 justify-end">
-                      <button onClick={() => setShowTestimonyForm(false)} className="btn-ghost text-sm px-4 py-2">Annuler</button>
+                    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
+                      <button onClick={() => setShowTestimonyForm(false)} className="btn-ghost text-sm px-4 py-2 w-full sm:w-auto">Annuler</button>
                       <button
                         onClick={handleSubmitTestimony}
                         disabled={testimonySubmitting || !testimonyContent.trim()}
-                        className="btn-gold px-5 py-2 text-sm flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="btn-gold px-5 py-2 text-sm flex items-center justify-center gap-2 w-full sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Send className="h-4 w-4" />
                         {testimonySubmitting ? 'Envoi...' : 'Soumettre'}

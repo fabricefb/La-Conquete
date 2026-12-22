@@ -18,6 +18,9 @@ import type {
   WorshipOrderItem,
   WorshipOrderItemType,
   WorshipFormRecommendation,
+  OratorBibleReference,
+  OratorMessageLanguage,
+  OratorMessageType,
 } from '../types';
 
 /** Conservé pour compatibilité : la détection vit dans rpcErrors.ts. */
@@ -38,6 +41,8 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return null;
 }
 
+export type WorshipFormClosedReason = 'lien_expire' | 'date_limite';
+
 export interface WorshipFormBundle {
   link: WorshipFormLink;
   service: WorshipService;
@@ -45,6 +50,9 @@ export interface WorshipFormBundle {
   points: WorshipOratorPoint[];
   recommendations: WorshipFormRecommendation[];
   orderItems: WorshipOrderItem[];
+  /** Formulaire clôturé (échéance passée) mais réponse déjà soumise : lecture seule. */
+  closed: boolean;
+  closedReason: WorshipFormClosedReason | null;
 }
 
 function normalizeBundle(raw: unknown, token: string): WorshipFormBundle | null {
@@ -52,6 +60,10 @@ function normalizeBundle(raw: unknown, token: string): WorshipFormBundle | null 
   const link = asRecord(value?.link);
   const service = asRecord(value?.service);
   if (!value || !link || !service) return null;
+
+  const closedReasonRaw = typeof value.closed_reason === 'string' ? value.closed_reason : null;
+  const closedReason: WorshipFormClosedReason | null =
+    closedReasonRaw === 'lien_expire' || closedReasonRaw === 'date_limite' ? closedReasonRaw : null;
 
   return {
     link: {
@@ -66,6 +78,8 @@ function normalizeBundle(raw: unknown, token: string): WorshipFormBundle | null 
       ? (value.recommendations as WorshipFormRecommendation[])
       : [],
     orderItems: Array.isArray(value.order_items) ? (value.order_items as WorshipOrderItem[]) : [],
+    closed: value.closed === true,
+    closedReason,
   };
 }
 
@@ -113,6 +127,8 @@ async function loadWorshipFormLegacy(token: string): Promise<WorshipFormBundle |
     points: [],
     recommendations: [],
     orderItems: [],
+    closed: false,
+    closedReason: null,
   };
 
   if (link.link_type === 'orator') {
@@ -175,6 +191,15 @@ export interface OratorFormInput {
   summary?: string | null;
   remarks?: string | null;
   points: Array<{ title: string; description?: string | null }>;
+  /* Formulaire V2 */
+  oratorPhone?: string | null;
+  oratorEmail?: string | null;
+  oratorTitle?: string | null;
+  oratorChurch?: string | null;
+  messageLanguage?: OratorMessageLanguage | null;
+  messageType?: OratorMessageType | null;
+  durationMinutes?: number | null;
+  bibleReferences?: OratorBibleReference[];
 }
 
 export interface OratorFormResult {
@@ -215,6 +240,14 @@ async function submitOratorLegacy(token: string, input: OratorFormInput): Promis
     bible_verses: input.bibleVerses || null,
     summary: input.summary || null,
     remarks: input.remarks || null,
+    orator_phone: input.oratorPhone || null,
+    orator_email: input.oratorEmail || null,
+    orator_title: input.oratorTitle || null,
+    orator_church: input.oratorChurch || null,
+    message_language: input.messageLanguage || null,
+    message_type: input.messageType || null,
+    duration_minutes: input.durationMinutes ?? null,
+    bible_references: input.bibleReferences ?? [],
     status: 'submitted',
     submitted_at: new Date().toISOString(),
   };
@@ -263,11 +296,23 @@ async function submitOratorLegacy(token: string, input: OratorFormInput): Promis
   };
 }
 
+function readOratorResult(data: unknown): OratorFormResult {
+  const value = asRecord(data);
+  const form = asRecord(value?.form);
+  if (!form) throw new Error('Réponse du serveur invalide.');
+  return {
+    form: form as unknown as WorshipOratorForm,
+    points: Array.isArray(value?.points) ? (value.points as WorshipOratorPoint[]) : [],
+  };
+}
+
 export async function submitWorshipOratorForm(
   token: string,
   input: OratorFormInput,
 ): Promise<OratorFormResult> {
-  const { data, error } = await supabase.rpc('submit_worship_orator_form', {
+  const points = input.points.filter((p) => p.title.trim());
+
+  const v2 = await supabase.rpc('submit_worship_orator_form', {
     p_token: token,
     p_orator_name: input.oratorName,
     p_theme: input.theme,
@@ -277,21 +322,56 @@ export async function submitWorshipOratorForm(
     p_bible_verses: input.bibleVerses || null,
     p_summary: input.summary || null,
     p_remarks: input.remarks || null,
-    p_points: input.points.filter((p) => p.title.trim()),
+    p_points: points,
+    p_orator_phone: input.oratorPhone || null,
+    p_orator_email: input.oratorEmail || null,
+    p_orator_title: input.oratorTitle || null,
+    p_orator_church: input.oratorChurch || null,
+    p_message_language: input.messageLanguage || null,
+    p_message_type: input.messageType || null,
+    p_duration_minutes: input.durationMinutes ?? null,
+    p_bible_references: input.bibleReferences ?? [],
   });
 
-  if (!error) {
-    const value = asRecord(data);
-    const form = asRecord(value?.form);
-    if (!form) throw new Error('Réponse du serveur invalide.');
-    return {
-      form: form as unknown as WorshipOratorForm,
-      points: Array.isArray(value?.points) ? (value.points as WorshipOratorPoint[]) : [],
-    };
-  }
+  if (!v2.error) return readOratorResult(v2.data);
+  if (!isMissingRpc(v2.error)) throw new Error(v2.error.message || 'Erreur lors de la soumission');
 
-  if (!isMissingRpc(error)) throw new Error(error.message || 'Erreur lors de la soumission');
+  /* Migration V2 pas encore appliquée : on tente l'ancienne signature pour
+     ne jamais bloquer l'orateur (les champs V2 seront enregistrés dès que la
+     migration est en place). */
+  const legacyRpc = await supabase.rpc('submit_worship_orator_form', {
+    p_token: token,
+    p_orator_name: input.oratorName,
+    p_theme: input.theme,
+    p_sub_theme: input.subTheme || null,
+    p_bible_book: input.bibleBook || null,
+    p_bible_chapter: input.bibleChapter || null,
+    p_bible_verses: input.bibleVerses || null,
+    p_summary: input.summary || null,
+    p_remarks: input.remarks || null,
+    p_points: points,
+  });
+
+  if (!legacyRpc.error) return readOratorResult(legacyRpc.data);
+  if (!isMissingRpc(legacyRpc.error)) throw new Error(legacyRpc.error.message || 'Erreur lors de la soumission');
   return submitOratorLegacy(token, input);
+}
+
+/** Accusé de réception d'une recommandation du département média (jeton public). */
+export async function acknowledgeOratorRecommendation(
+  token: string,
+  recommendationId: string,
+): Promise<string | null> {
+  const { data, error } = await supabase.rpc('ack_worship_recommendation', {
+    p_token: token,
+    p_recommendation_id: recommendationId,
+  });
+  if (error) {
+    if (isMissingRpc(error)) return null;
+    throw new Error(error.message || 'Impossible d’enregistrer la prise de connaissance.');
+  }
+  const value = asRecord(data);
+  return typeof value?.acknowledged_at === 'string' ? value.acknowledged_at : new Date().toISOString();
 }
 
 /* ── Soumission président de culte ─────────────────────────────────── */
