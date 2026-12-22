@@ -19,6 +19,7 @@ const NOTIF_ICONS: Record<string, React.ReactNode> = {
   prayer: <MessageSquare className="h-4 w-4 text-purple-400" />,
   reminder: <Calendar className="h-4 w-4 text-amber-400" />,
   general: <Bell className="h-4 w-4 text-cream/70" />,
+  protocol: <Calendar className="h-4 w-4 text-accent-500" />,
 };
 
 function timeAgo(dateStr: string): string {

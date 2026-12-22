@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
-import { db, buildContentMap, getContent, isSupabaseConfigured } from '../lib/supabase';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { db, buildContentMap, getContent, isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { ChurchEvent } from '../types';
 import { useDynamicTheme } from '../contexts/DynamicTheme';
 import { useReveal } from '../lib/hooks';
@@ -8,6 +8,7 @@ import { SiteFooter } from '../components/SiteFooter';
 import { MobileNav } from '../components/MobileNav';
 import { UniversalHero } from '../components/UniversalHero';
 import { FeaturedSpeakers, type FeaturedSpeaker } from '../components/home/FeaturedSpeakers';
+import { EventRsvpPanel, type RsvpCounts } from '../components/EventRsvpPanel';
 import { formatDate } from '../lib/date';
 import { useServiceTimes } from '../lib/hooks/useServiceTimes';
 import { CHURCH } from '../lib/church';
@@ -64,6 +65,11 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
   const [search, setSearch] = useState('');
   const [contentMap, setContentMap] = useState<Record<string, string>>({});
   const [focusEventId, setFocusEventId] = useState<string | null>(readFocusEventId);
+  const [rsvpCounts, setRsvpCounts] = useState<Record<string, RsvpCounts>>({});
+
+  const handleRsvpCounts = useCallback((eventId: string, counts: RsvpCounts) => {
+    setRsvpCounts((prev) => ({ ...prev, [eventId]: counts }));
+  }, []);
 
   useReveal();
 
@@ -100,6 +106,30 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
         if (cancelled) return;
         setEvents(evts);
         setContentMap(buildContentMap(contents));
+
+        // Compteurs agrégés de présence (aucune donnée personnelle exposée)
+        try {
+          const startOfDay = new Date();
+          startOfDay.setHours(0, 0, 0, 0);
+          const ids = evts.filter((e) => new Date(e.event_date) >= startOfDay).map((e) => e.id);
+          if (ids.length > 0) {
+            const { data, error: countError } = await supabase.rpc('get_event_rsvp_counts', {
+              p_event_ids: ids,
+            });
+            if (!cancelled && !countError && Array.isArray(data)) {
+              const next: Record<string, RsvpCounts> = {};
+              for (const row of data as { event_id: string; going: number; maybe: number }[]) {
+                next[row.event_id] = {
+                  going: Number(row.going) || 0,
+                  maybe: Number(row.maybe) || 0,
+                };
+              }
+              setRsvpCounts(next);
+            }
+          }
+        } catch {
+          /* compteurs indisponibles : l'agenda reste affiché */
+        }
       } catch {
         if (!cancelled) setError(true);
       } finally {
@@ -429,6 +459,13 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                               </span>
                             )}
                           </div>
+                          <EventRsvpPanel
+                            eventId={event.id}
+                            eventTitle={event.title}
+                            counts={rsvpCounts[event.id] || { going: 0, maybe: 0 }}
+                            onCountsChange={handleRsvpCounts}
+                            onNavigate={onNavigate}
+                          />
                         </div>
                       </article>
                     </RevealSection>

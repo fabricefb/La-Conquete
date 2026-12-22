@@ -11,7 +11,7 @@ interface ConfidentialitePageProps {
   onNavigate: (page: Page) => void;
 }
 
-const UPDATED = '2 novembre 2026';
+const UPDATED = '22 décembre 2026';
 
 const SECTIONS: { title: string; body: string[] }[] = [
   {
@@ -28,6 +28,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
       'Votre statut déclaré : visiteur, en découverte, ou membre de l’église.',
       'Votre activité sur le site : demandes pour rejoindre un département, demandes de prière, demandes de visite, messages envoyés au bureau pastoral, témoignages, réponses au questionnaire d’accueil et notifications reçues.',
       'Si vous vous inscrivez à la newsletter : votre adresse email, votre nom ou votre téléphone si vous les renseignez, la date de votre consentement et la source de l’inscription (pied de page du site).',
+      'Si vous répondez à un événement (confirmation de présence ou intérêt) sans créer de compte : votre nom, votre adresse email, votre numéro de téléphone si vous le renseignez, votre réponse et la date de celle-ci. Les compteurs affichés sur le site sont uniquement des totaux anonymes.',
       'Des données techniques limitées : date de dernière connexion, préférence de thème clair ou sombre, et installation de l’application sur votre téléphone.',
       'Nous ne collectons ni adresse postale, ni donnée bancaire, ni pièce d’identité, ni donnée de géolocalisation.',
     ],
@@ -38,6 +39,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
       'Créer et sécuriser votre compte, vous permettre de vous connecter et de retrouver votre espace personnel.',
       'Gérer la vie de l’église : suivi des membres, demandes pour rejoindre un département, suivi pastoral des demandes de prière et de visite, réponses à vos messages.',
       'Vous informer des activités, cultes et annonces de l’église lorsque vous êtes inscrit.',
+      'Organiser les événements de l’église : nous utilisons les réponses de présence pour préparer l’accueil et les places.',
       'Vous envoyer la lettre d’information de l’église uniquement si vous y êtes abonné ; chaque envoi comportera un lien de désinscription.',
       'Nous n’utilisons jamais vos données à des fins publicitaires et ne les vendons à personne.',
     ],
@@ -65,6 +67,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
       'Vos données de compte sont conservées tant que votre compte existe.',
       'Les demandes de prière, de visite, de contact et de département sont conservées le temps nécessaire à leur traitement et au suivi pastoral.',
       'Les abonnés à la newsletter sont conservés jusqu’à leur désinscription ou jusqu’à une demande de suppression.',
+      'Les réponses aux événements sont conservées le temps d’organiser l’événement concerné, puis supprimées sur demande.',
       'Vous pouvez demander la suppression de votre compte et de vos données à tout moment : elles sont alors effacées, sauf ce que la loi nous obligerait à conserver.',
     ],
   },

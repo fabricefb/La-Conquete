@@ -135,6 +135,11 @@ export default {
         '4xl': '2rem',
         '5xl': '2.5rem',
       },
+      /* Tailwind 3 n'a pas de classe `border-l-1` par défaut (1px = `border`).
+         On expose explicitement la largeur 1px pour les filets fins. */
+      borderWidth: {
+        '1': '1px',
+      },
       maxWidth: {
         '8xl': '1280px',
       },

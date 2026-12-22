@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
-import type { CultReport, ProtocolTeam, ProtocolDressCode, NewVisitor, CultDay } from '../../../types';
+import type { CultReport, ProtocolTeam, ProtocolDressCode, NewVisitor, CultDay, FormalityLevel } from '../../../types';
 import { CULT_DAY_LABELS, CULT_DAY_COLORS } from '../../../types';
 import {
   Loader2, Plus, Trash2, Save, X, Edit3, Check, FileBarChart,
@@ -58,6 +58,7 @@ const SCHEDULE_DAYS: CultDay[] = ['mercredi', 'vendredi', 'samedi', 'dimanche'];
 const FORMALITY_LABELS: Record<string, string> = {
   decontracte: 'Décontracté',
   correct: 'Correct',
+  habille: 'Habillé',
   formel: 'Formel',
 };
 
@@ -97,7 +98,7 @@ export function ProtocolTab() {
   const [notifBadge, setNotifBadge] = useState<{ count: number; teamName: string } | null>(null);
 
   // ─── Sub-tab 4: Visitors ─────────────────────────────────────
-  const [visitors, setVisitors] = useState<NewVisitor[]>([]);
+  const [visitors, setVisitors] = useState<(NewVisitor & { recorder_name?: string | null })[]>([]);
   const [selectedVisitor, setSelectedVisitor] = useState<NewVisitor | null>(null);
   const [visitorNotes, setVisitorNotes] = useState('');
   const [visitorStatusSaving, setVisitorStatusSaving] = useState(false);
@@ -185,7 +186,7 @@ export function ProtocolTab() {
       addToast(reviewModal.status === 'valide' ? 'Rapport validé' : 'Rapport rejeté', 'success');
       setReviewModal(null);
       setAdminNotes('');
-      await fetchReports();
+      await Promise.all([fetchReports(), fetchAllReportsForConsol()]);
     } catch {
       addToast('Erreur lors de la révision', 'error');
     }
@@ -198,22 +199,35 @@ export function ProtocolTab() {
       const { data, error } = await supabase.from('protocol_teams').select('*').order('sort_order');
       if (error) throw error;
       setTeams((data as ProtocolTeam[]) ?? []);
-      // Fetch member counts
-      for (const t of (data ?? [])) {
-        try {
-          const { data: members } = await supabase
-            .from('protocol_team_members')
-            .select('id, user_id, role_in_team, user_profiles(full_name)')
-            .eq('team_id', t.id)
-            .eq('is_active', true);
-          if (members) {
-            setTeamMembers(prev => ({
-              ...prev,
-              [t.id]: members.map((m: any) => ({ id: m.id, user_id: m.user_id, role_in_team: m.role_in_team, full_name: m.user_profiles?.full_name || 'Inconnu' })),
-            }));
-          }
-        } catch { /* graceful */ }
+
+      // Membres actifs des équipes + profils (fetch séparé : aucune FK
+      // protocol_team_members.user_id → user_profiles pour PostgREST).
+      const { data: memberRows } = await supabase
+        .from('protocol_team_members')
+        .select('id, team_id, user_id, role_in_team')
+        .eq('is_active', true);
+      const rows = (memberRows ?? []) as { id: string; team_id: string; user_id: string; role_in_team: string }[];
+      const memberUserIds = [...new Set(rows.map(m => m.user_id))];
+      let profiles: { id: string; full_name: string | null }[] = [];
+      if (memberUserIds.length > 0) {
+        const { data: profs } = await supabase
+          .from('user_profiles')
+          .select('id, full_name')
+          .in('id', memberUserIds);
+        profiles = (profs ?? []) as { id: string; full_name: string | null }[];
       }
+      const nameMap = new Map(profiles.map(p => [p.id, p.full_name || 'Inconnu']));
+      const grouped: Record<string, { id: string; user_id: string; role_in_team: string; full_name: string }[]> = {};
+      for (const m of rows) {
+        (grouped[m.team_id] ||= []).push({
+          id: m.id,
+          user_id: m.user_id,
+          role_in_team: m.role_in_team,
+          full_name: nameMap.get(m.user_id) || 'Inconnu',
+        });
+      }
+      setTeamMembers(grouped);
+
       // Fetch all users for add-member form
       const { data: users } = await supabase.from('user_profiles').select('id, full_name').order('full_name');
       if (users) setAllUsers(users as any[]);
@@ -288,23 +302,24 @@ export function ProtocolTab() {
     const now = new Date();
     const day = now.getDay();
     const diff = now.getDate() - day + (day === 0 ? -6 : 1); // Monday
-    const monday = new Date(now.setDate(diff));
-    monday.setDate(monday.getDate() + (offset * 7));
-    const weekNum = getISOWeek(monday);
+    const monday = new Date(now.getFullYear(), now.getMonth(), diff + offset * 7);
+    const { week: weekNum, year } = getISOWeekYear(monday);
+    const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
     return {
-      label: `Sem. ${weekNum} — ${monday.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} au ${new Date(monday.getTime() + 6 * 86400000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`,
+      label: `Sem. ${weekNum} — ${monday.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} au ${sunday.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`,
       weekNumber: weekNum,
-      year: monday.getFullYear(),
+      year,
       month: monday.getMonth() + 1,
     };
   }
 
-  function getISOWeek(d: Date) {
-    const date = new Date(d.getTime());
+  function getISOWeekYear(d: Date) {
+    const date = new Date(d.getFullYear(), d.getMonth(), d.getDate());
     date.setHours(0, 0, 0, 0);
     date.setDate(date.getDate() + 3 - ((date.getDay() + 6) % 7));
     const week1 = new Date(date.getFullYear(), 0, 4);
-    return 1 + Math.round(((date.getTime() - week1.getTime()) / 86400000 - 3 + ((week1.getDay() + 6) % 7)) / 7);
+    const week = 1 + Math.round(((date.getTime() - week1.getTime()) / 86400000 - 3 + ((week1.getDay() + 6) % 7)) / 7);
+    return { week, year: date.getFullYear() };
   }
 
   async function fetchSchedules() {
@@ -321,7 +336,7 @@ export function ProtocolTab() {
   async function assignTeam(teamId: string, cultDay: CultDay) {
     const wk = getWeekDates(weekOffset);
     try {
-      // Upsert
+      // Upsert : un seul créneau par jour / semaine / année (index unique)
       const { error } = await supabase.from('protocol_schedules').upsert({
         team_id: teamId,
         cult_day: cultDay,
@@ -329,7 +344,7 @@ export function ProtocolTab() {
         year: wk.year,
         month: wk.month,
         is_active: true,
-      }, { onConflict: 'team_id,cult_day,week_number,year' });
+      }, { onConflict: 'cult_day,week_number,year' });
       if (error) throw error;
       addToast('Planning mis à jour', 'success');
 
@@ -349,9 +364,13 @@ export function ProtocolTab() {
             type: 'protocol',
             is_read: false,
           }));
-          await supabase.from('notifications').insert(notifs);
-          setNotifBadge({ count: members.length, teamName });
-          setTimeout(() => setNotifBadge(null), 5000);
+          const { error: notifError } = await supabase.from('notifications').insert(notifs);
+          if (notifError) {
+            console.warn('[ProtocolTab] Notifications non envoyées :', notifError.message);
+          } else {
+            setNotifBadge({ count: members.length, teamName });
+            setTimeout(() => setNotifBadge(null), 5000);
+          }
         }
       } catch { /* notification failure is non-blocking */ }
 
@@ -374,10 +393,20 @@ export function ProtocolTab() {
     try {
       const { data, error } = await supabase
         .from('new_visitors')
-        .select('*, recorder:user_profiles!recorded_by(full_name)')
+        .select('*')
         .order('created_at', { ascending: false });
       if (error) throw error;
-      setVisitors((data as any[]) ?? []);
+      const rows = (data as NewVisitor[]) ?? [];
+      const recorderIds = [...new Set(rows.map(v => v.recorded_by).filter(Boolean))];
+      let nameMap = new Map<string, string>();
+      if (recorderIds.length > 0) {
+        const { data: profiles } = await supabase
+          .from('user_profiles')
+          .select('id, full_name')
+          .in('id', recorderIds);
+        nameMap = new Map(((profiles ?? []) as { id: string; full_name: string | null }[]).map(p => [p.id, p.full_name || '—']));
+      }
+      setVisitors(rows.map(v => ({ ...v, recorder_name: nameMap.get(v.recorded_by) || null })));
     } catch { /* graceful */ }
   }
 
@@ -858,7 +887,7 @@ export function ProtocolTab() {
 
           {/* Teams list */}
           {(() => {
-            const filteredTeams = deptFilter === 'all' ? teams : teams.filter(t => (t as any).department_id === deptFilter);
+            const filteredTeams = deptFilter === 'all' ? teams : teams.filter(t => t.department_id === deptFilter);
             if (filteredTeams.length === 0) {
               return (
                 <div className="glass-card rounded-2xl p-12 text-center">
@@ -885,7 +914,7 @@ export function ProtocolTab() {
                         {team.description && <p className="text-xs text-muted mt-0.5">{team.description}</p>}
                       </div>
                       <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
-                        <button onClick={() => { setEditingTeamId(team.id); setTeamForm({ name: team.name, description: team.description || '', color: team.color, department_id: (team as any).department_id || '' }); }} className="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-muted hover:text-accent-400 hover:border-accent-400/30 transition">
+                        <button onClick={() => { setEditingTeamId(team.id); setTeamForm({ name: team.name, description: team.description || '', color: team.color, department_id: team.department_id || '' }); }} className="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-muted hover:text-accent-400 hover:border-accent-400/30 transition">
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
                         <button onClick={() => deleteTeam(team.id)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-muted hover:text-red-400 hover:border-red-400/30 transition">
@@ -1098,7 +1127,7 @@ export function ProtocolTab() {
                               <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${vs.cls}`}>{vs.label}</span>
                             </td>
                             <td className="px-4 py-3 text-cream/70 whitespace-nowrap">{new Date(v.cult_date).toLocaleDateString('fr-FR')}</td>
-                            <td className="px-4 py-3 text-cream/70">{(v as any).recorder?.full_name || '—'}</td>
+                            <td className="px-4 py-3 text-cream/70">{v.recorder_name || '—'}</td>
                           </tr>
                         );
                       })}
@@ -1181,7 +1210,7 @@ export function ProtocolTab() {
           {dressCodes.length === 0 ? (
             <div className="glass-card rounded-2xl p-12 text-center">
               <Shirt className="mx-auto h-10 w-10 text-muted/30 mb-4" />
-              <p className="text-muted">Aucun code vestimentaire configuré. Exécutez le script SQL pour initialiser les données.</p>
+              <p className="text-muted">Aucun code vestimentaire n'est encore défini. Contactez l'administrateur pour les configurer.</p>
             </div>
           ) : (
             dressCodes.map(dc => (
@@ -1224,11 +1253,12 @@ export function ProtocolTab() {
                       <label className="mb-1.5 block text-xs font-medium text-muted">Niveau de formalité</label>
                       <select
                         value={dc.formality_level}
-                        onChange={e => setDressCodes(prev => prev.map(d => d.id === dc.id ? { ...d, formality_level: e.target.value as any } : d))}
+                        onChange={e => setDressCodes(prev => prev.map(d => d.id === dc.id ? { ...d, formality_level: e.target.value as FormalityLevel } : d))}
                         className="input-surface w-full px-4 py-2.5 text-sm"
                       >
                         <option value="decontracte">Décontracté</option>
                         <option value="correct">Correct</option>
+                        <option value="habille">Habillé</option>
                         <option value="formel">Formel</option>
                       </select>
                     </div>

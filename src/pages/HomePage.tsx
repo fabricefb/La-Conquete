@@ -764,7 +764,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
                       </ul>
                     )}
 
-                    <blockquote className={`mt-8 max-w-[54ch] ${pastorQuoteAlign === 'center' ? 'mx-auto text-center' : pastorQuoteAlign === 'right' ? 'ml-auto border-r-2 border-evangile-600 pr-5' : 'border-l-2 border-evangile-600 pl-5'}`}>
+                    <blockquote className={`mt-8 max-w-[54ch] ${pastorQuoteAlign === 'center' ? 'mx-auto text-center' : pastorQuoteAlign === 'right' ? 'ml-auto border-r-2 border-evangile-600 pr-5' : 'border-l-1 border-evangile-600 pl-5'}`}>
                       <p className="verse-quote">&laquo; {pastorWordQuote} &raquo;</p>
                     </blockquote>
                     <p className={`mt-3 max-w-[54ch] text-[10px] font-semibold uppercase tracking-[0.24em] text-muted ${pastorBlockAlign}`}>

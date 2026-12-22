@@ -59,6 +59,16 @@ supabase/
   migrations/     # SQL de création des tables
 ```
 
+## Emails transactionnels (facultatif)
+
+Les formulaires publics (contact, première visite, réponse à un événement) envoient un email de confirmation au visiteur lorsqu'un fournisseur est configuré dans Cloudflare Pages (Pages Functions) :
+
+- `RESEND_API_KEY` (secret) : clé API [Resend](https://resend.com)
+- `MAIL_FROM` (variable) : expéditeur vérifié, par exemple `La Conquête <noreply@votre-domaine>`
+- `MAIL_REPLY_TO` (variable, facultatif) : adresse de réponse
+
+Sans ces variables, aucun email n'est envoyé (mode silencieux) et les formulaires fonctionnent normalement. La réponse HTTP n'attend jamais l'envoi de l'email.
+
 ## Page Admin
 
 Accessible via le lien **Admin** en bas de page (footer). Permet de :

@@ -59,6 +59,7 @@ interface UserDepartment {
   accent_color: string;
   icon_name: string;
   meeting_schedule: string | null;
+  role_in_dept?: string | null;
 }
 
 interface JoinableDept {
@@ -328,7 +329,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         // Cherche d'abord les membres actifs, puis aussi les inactifs pour réparation
         const { data: deptMembers, error: dmError } = await supabase
           .from('department_members')
-          .select('department_id, position_id, is_active')
+          .select('department_id, position_id, is_active, role_in_dept')
           .eq('user_id', userId);
         if (dmError) console.error('[DASHBOARD] dept_members query error:', dmError);
 
@@ -369,28 +370,51 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           accent_color: deptMap[dm.department_id]?.accent_color || 'gold',
           icon_name: deptMap[dm.department_id]?.icon_name || 'Star',
           meeting_schedule: deptMap[dm.department_id]?.meeting_schedule || null,
+          role_in_dept: dm.role_in_dept ?? null,
         }));
 
         setEvents((eventData || []) as ChurchEvent[]);
         setPrayers(((prayerData || []) as PrayerReqType[]).filter((r) => visibleOnWall(r, userId)));
         setDepartments(userDepts);
 
-        // 4b. Réponses aux événements (je confirme / j'aime) de toute l'église
+        // 4b. Réponses aux événements : ma réponse + compteurs agrégés.
+        // La RLS ne laisse voir à un membre que sa propre ligne ; les totaux
+        // (membres + invités sans compte) passent par la RPC agrégée.
         const eventIds = (eventData || []).map((e: any) => e.id);
         if (eventIds.length > 0) {
-          const { data: rsvpRows } = await supabase
-            .from('event_rsvps')
-            .select('user_id, event_id, status')
-            .in('event_id', eventIds);
-          if (!cancelled && rsvpRows) {
+          const [mineRes, countsRes] = await Promise.all([
+            supabase
+              .from('event_rsvps')
+              .select('event_id, status')
+              .eq('user_id', userId)
+              .in('event_id', eventIds),
+            supabase.rpc('get_event_rsvp_counts', { p_event_ids: eventIds }),
+          ]);
+          if (!cancelled) {
             const mine: Record<string, 'going' | 'maybe' | 'not_going'> = {};
+            for (const row of (mineRes.data || []) as any[]) {
+              if (row.event_id && row.status) mine[row.event_id] = row.status;
+            }
             const counts: Record<string, { going: number; maybe: number }> = {};
-            for (const row of rsvpRows as any[]) {
-              const bucket = counts[row.event_id] || { going: 0, maybe: 0 };
-              if (row.status === 'going') bucket.going += 1;
-              if (row.status === 'maybe') bucket.maybe += 1;
-              counts[row.event_id] = bucket;
-              if (row.user_id === userId) mine[row.event_id] = row.status;
+            if (!countsRes.error && Array.isArray(countsRes.data)) {
+              for (const row of countsRes.data as any[]) {
+                counts[row.event_id] = {
+                  going: Number(row.going) || 0,
+                  maybe: Number(row.maybe) || 0,
+                };
+              }
+            } else {
+              // Repli (RPC non déployée) : ancien comportement, exact pour le back-office.
+              const { data: rsvpRows } = await supabase
+                .from('event_rsvps')
+                .select('event_id, status')
+                .in('event_id', eventIds);
+              for (const row of (rsvpRows || []) as any[]) {
+                const bucket = counts[row.event_id] || { going: 0, maybe: 0 };
+                if (row.status === 'going') bucket.going += 1;
+                if (row.status === 'maybe') bucket.maybe += 1;
+                counts[row.event_id] = bucket;
+              }
             }
             setEventRsvps(mine);
             setEventRsvpStats(counts);
@@ -447,7 +471,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
               // Re-fetch departments après réparation
               const { data: repairedDepts } = await supabase
                 .from('department_members')
-                .select('department_id, position_id, is_active')
+                .select('department_id, position_id, is_active, role_in_dept')
                 .eq('user_id', userId);
               const activeRepaired = (repairedDepts || []).filter((dm: any) => dm.is_active !== false);
               if (activeRepaired.length > 0) {
@@ -466,6 +490,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                   accent_color: rDeptMap[dm.department_id]?.accent_color || 'gold',
                   icon_name: rDeptMap[dm.department_id]?.icon_name || 'Star',
                   meeting_schedule: rDeptMap[dm.department_id]?.meeting_schedule || null,
+                  role_in_dept: dm.role_in_dept ?? null,
                 }));
                 setDepartments(repairedUserDepts);
               } else {
@@ -485,6 +510,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                     accent_color: d.accent_color || 'gold',
                     icon_name: d.icon_name || 'Star',
                     meeting_schedule: d.meeting_schedule || null,
+                    role_in_dept: null,
                   }));
                   setDepartments(fallbackDepts);
                 } else {
@@ -1673,7 +1699,17 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                 <EvtReveal key={dept.id} delay={idx + 1}>
                   <section className="mb-10">
                     {isProtocole ? (
-                      <ProtocolSection accentColor={dept.accent_color} />
+                      <ProtocolSection
+                        accentColor={dept.accent_color}
+                        canViewAll={
+                          dept.role_in_dept === 'leader' ||
+                          dept.role_in_dept === 'chef' ||
+                          profile?.is_admin === true ||
+                          profile?.is_principal_pastor === true ||
+                          !!profile?.pastor_category ||
+                          (profile?.role_level ?? 0) >= 3
+                        }
+                      />
                     ) : isMediaPlanif ? (
                       <MediaCenterSection accentColor={dept.accent_color} />
                     ) : isEvangelism ? (

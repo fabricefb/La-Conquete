@@ -4,7 +4,9 @@
    les champs avant l'insertion. Le jeton utilisé reste la clé anon publique ;
    la politique RLS n'autorise que l'INSERT sur contact_messages. */
 
-interface Env {
+import { scheduleTransactionalEmail, type EmailEnv } from './_lib/email';
+
+interface Env extends EmailEnv {
   SUPABASE_URL?: string;
   SUPABASE_ANON_KEY?: string;
 }
@@ -12,6 +14,7 @@ interface Env {
 interface ContactContext {
   request: Request;
   env: Env;
+  waitUntil?: (promise: Promise<unknown>) => void;
 }
 
 const WINDOW_MS = 10 * 60 * 1000;
@@ -203,6 +206,13 @@ export async function onRequest(context: ContactContext): Promise<Response> {
           502,
         );
       }
+      if (email) {
+        scheduleTransactionalEmail(context, env, {
+          to: email,
+          subject: 'Nous avons bien reçu votre message — Église Évangélique La Conquête',
+          text: `Bonjour ${name},\n\nNous avons bien reçu votre message (${subject}) et vous répondrons dès que possible.\n\nPour toute question urgente, répondez à cet email ou appelez-nous.\n\nFraternellement,\nÉglise Évangélique La Conquête`,
+        });
+      }
       return json({ ok: true });
     }
 
@@ -223,6 +233,13 @@ export async function onRequest(context: ContactContext): Promise<Response> {
       );
     }
 
+    if (email) {
+      scheduleTransactionalEmail(context, env, {
+        to: email,
+        subject: 'Nous avons bien reçu votre message — Église Évangélique La Conquête',
+        text: `Bonjour ${name},\n\nNous avons bien reçu votre message (${subject}) et vous répondrons dès que possible.\n\nPour toute question urgente, répondez à cet email ou appelez-nous.\n\nFraternellement,\nÉglise Évangélique La Conquête`,
+      });
+    }
     return json({ ok: true });
   } catch {
     return json(

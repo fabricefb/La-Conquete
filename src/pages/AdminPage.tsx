@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../lib/supabase';
 import { isLocalAdminSession } from '../lib/localBackend';
 import AdminLogin from '../components/admin/AdminLogin';
 import { AdminLayout } from '../components/admin/AdminLayout';
@@ -57,6 +58,57 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
     return isLocalAdminSession() ? 'homepage_builder' : 'dashboard';
   });
   const [tabChosen, setTabChosen] = useState(false);
+  const [deptTabs, setDeptTabs] = useState<ReadonlySet<AdminTab>>(new Set<AdminTab>());
+  const [deptCheckDone, setDeptCheckDone] = useState(false);
+
+  /* Un chef de département Protocole (profil de service non pastoral) doit
+     accéder à l'onglet Protocole du back-office. On vérifie ses départements
+     actifs une seule fois, puis on complète les onglets autorisés. */
+  useEffect(() => {
+    if (!user || !profile) return;
+    if (isFullAdmin) {
+      setDeptTabs(new Set<AdminTab>());
+      setDeptCheckDone(true);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const tabs = new Set<AdminTab>();
+      try {
+        const { data: memberships } = await supabase
+          .from('department_members')
+          .select('department_id')
+          .eq('user_id', user.id)
+          .eq('is_active', true);
+        const ids = [...new Set(((memberships || []) as { department_id: string }[]).map((m) => m.department_id).filter(Boolean))];
+        if (ids.length > 0) {
+          const { data: depts } = await supabase
+            .from('departments')
+            .select('id, name, slug')
+            .in('id', ids);
+          const isProtocol = ((depts || []) as { name?: string | null; slug?: string | null }[]).some((d) => {
+            const slug = String(d.slug || '').toLowerCase();
+            const name = String(d.name || '').toLowerCase();
+            return slug === 'protocole' || name.includes('protocole');
+          });
+          if (isProtocol) tabs.add('protocol');
+        }
+      } catch {
+        /* silencieux : on garde les onglets par défaut */
+      }
+      if (!cancelled) {
+        setDeptTabs(tabs);
+        setDeptCheckDone(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user, profile, isFullAdmin]);
+
+  const allowedTabs = useMemo<ReadonlySet<AdminTab>>(() => {
+    const base = tabsForProfile(profile);
+    if (isFullAdmin || deptTabs.size === 0) return base;
+    return new Set<AdminTab>([...base, ...deptTabs]);
+  }, [profile, isFullAdmin, deptTabs]);
 
   /* En local, on ouvre l'éditeur de la page d'accueil : c'est le point
      d'entrée qui suit l'ordre visuel du site. Les rôles de service, eux,
@@ -67,9 +119,9 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
       if (!tabChosen && isLocalAdminSession()) setActiveTab('homepage_builder');
       return;
     }
-    const allowed = tabsForProfile(profile);
-    setActiveTab((current) => (allowed.has(current) ? current : 'my_space'));
-  }, [profile, user, isFullAdmin, tabChosen]);
+    if (!deptCheckDone) return;
+    setActiveTab((current) => (allowedTabs.has(current) ? current : 'my_space'));
+  }, [profile, user, isFullAdmin, tabChosen, deptCheckDone, allowedTabs]);
 
   function changeTab(tab: AdminTab) {
     setTabChosen(true);
@@ -114,8 +166,7 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
   }
 
   // Logged in but without management access → show diagnostic + fix button
-  if (!hasBackOffice) {
-    return (
+  if (!hasBackOffice) {    return (
       <div className="flex min-h-screen items-center justify-center bg-bg px-4 text-cream">
         <div className="panel w-full max-w-lg border-t-2 border-t-evangile-600 p-10 text-center">
           <ShieldOff className="mx-auto h-10 w-10 text-[rgb(var(--accent-red-rgb))]" />
@@ -147,6 +198,16 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
             Retour au site
           </button>
         </div>
+      </div>
+    );
+  }
+
+  /* Vérification des départements en cours (chefs de département) : on évite
+     d'afficher un écran « réservé » par erreur. */
+  if (!isFullAdmin && !deptCheckDone) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg">
+        <div className="h-8 w-8 animate-spin border-2 border-line border-t-evangile-600" />
       </div>
     );
   }
@@ -194,12 +255,12 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
     }
   }
 
-  const activeTabAllowed = isFullAdmin || tabsForProfile(profile).has(activeTab);
+  const activeTabAllowed = isFullAdmin || allowedTabs.has(activeTab);
   const spaceLabel = serviceSpaceLabel(profile, isFullAdmin);
 
   return (
     <AdminAccessProvider isFullAdmin={isFullAdmin}>
-    <AdminLayout activeTab={activeTab} onTabChange={changeTab} onNavigate={onNavigate} isFullAdmin={isFullAdmin}>
+    <AdminLayout activeTab={activeTab} onTabChange={changeTab} onNavigate={onNavigate} isFullAdmin={isFullAdmin} extraTabs={deptTabs}>
       {/* Espace pastoral : périmètre volontairement séparé du back-office */}
       {!isFullAdmin && (
         <div className="mb-4 flex items-start gap-3 border border-line border-l-2 border-l-evangile-600 bg-bg-card px-4 py-3">

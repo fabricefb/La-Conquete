@@ -5,15 +5,29 @@
    La clé anon publique est la seule utilisée ; la table visit_requests reste
    fermée en écriture directe à anon (RLS + privilèges). */
 
+import { scheduleTransactionalEmail } from './_lib/email';
+
 interface Env {
   SUPABASE_URL?: string;
   SUPABASE_ANON_KEY?: string;
+  RESEND_API_KEY?: string;
+  MAIL_FROM?: string;
+  MAIL_REPLY_TO?: string;
 }
 
 interface VisitRequestContext {
   request: Request;
   env: Env;
+  waitUntil?: (promise: Promise<unknown>) => void;
 }
+
+const VISIT_TYPE_LABELS: Record<string, string> = {
+  pastorale: 'Visite pastorale',
+  evangelisation: 'Visite d’évangélisation',
+  malade: 'Visite à un malade',
+  encouragement: 'Visite d’encouragement',
+  suivi: 'Visite de suivi',
+};
 
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_PER_WINDOW = 5;
@@ -198,7 +212,24 @@ export async function onRequest(context: VisitRequestContext): Promise<Response>
       }),
     });
 
-    if (response.ok) return json({ ok: true });
+    if (response.ok) {
+      if (email) {
+        const visitLabel = VISIT_TYPE_LABELS[visitType] || 'Demande de visite';
+        let dateLine = '';
+        if (preferredDate) {
+          const dateLabel = new Date(`${preferredDate}T00:00:00Z`).toLocaleDateString('fr-FR', {
+            day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+          });
+          dateLine = `\nDate souhaitée : ${dateLabel}`;
+        }
+        scheduleTransactionalEmail(context, env, {
+          to: email,
+          subject: 'Votre demande de visite — Église Évangélique La Conquête',
+          text: `Bonjour ${name},\n\nNous avons bien reçu votre demande de visite (${visitLabel}).${dateLine}\n\nLe bureau pastoral vous contactera pour convenir des détails. Pour toute question, répondez à cet email ou appelez-nous.\n\nFraternellement,\nÉglise Évangélique La Conquête`,
+        });
+      }
+      return json({ ok: true });
+    }
 
     if (response.status === 404) {
       const raw = await response.text();

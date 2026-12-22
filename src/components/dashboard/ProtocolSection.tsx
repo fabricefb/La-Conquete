@@ -28,6 +28,7 @@ import { CULT_DAY_LABELS, CULT_DAY_COLORS } from '../../types';
 
 interface ProtocolSectionProps {
   accentColor?: string;
+  canViewAll?: boolean;
 }
 
 type SubAccordion = 'report' | 'dresscode' | 'visitors' | 'schedule';
@@ -120,19 +121,44 @@ function isTableNotFoundError(error: unknown): boolean {
   );
 }
 
+function todayLocalISO(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 function formatDate(iso: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('fr-FR', {
+      day: 'numeric', month: 'short', year: 'numeric',
+    });
+  }
   return new Date(iso).toLocaleDateString('fr-FR', {
     day: 'numeric', month: 'short', year: 'numeric',
   });
+}
+
+function getCurrentISOWeek(): { week: number; year: number } {
+  const now = new Date();
+  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() + 3 - ((date.getDay() + 6) % 7));
+  const week1 = new Date(date.getFullYear(), 0, 4);
+  const week = 1 + Math.round(((date.getTime() - week1.getTime()) / 86400000 - 3 + ((week1.getDay() + 6) % 7)) / 7);
+  return { week, year: date.getFullYear() };
 }
 
 /* ═══════════════════════════════════════════════════════════════════
    Component
    ═══════════════════════════════════════════════════════════════════ */
 
-export function ProtocolSection(_props: ProtocolSectionProps) {
+export function ProtocolSection({ accentColor, canViewAll = false }: ProtocolSectionProps) {
   const { user, profile } = useAuth();
   const { addToast } = useToast();
+  const accentClass = accentColor && accentColor.startsWith('text-') ? accentColor : 'text-accent-400';
 
   /* ── Accordion state ───────────────────────────────────────────── */
   const [openSections, setOpenSections] = useState<Set<SubAccordion>>(new Set<SubAccordion>(['report']));
@@ -159,6 +185,7 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
   /* ── Report form ───────────────────────────────────────────────── */
   const [reportForm, setReportForm] = useState({
     cult_day: 'dimanche' as CultDay,
+    cult_date: todayLocalISO(),
     reporter_name: profile?.full_name || '',
     team_group: '',
     extension_id: profile?.extension_id || '',
@@ -181,6 +208,7 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
     invited_by: '',
     follow_up_type: '' as string,
     cult_day: 'dimanche' as CultDay,
+    cult_date: todayLocalISO(),
   });
   const [submittingVisitor, setSubmittingVisitor] = useState(false);
 
@@ -201,11 +229,24 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
     setModuleError(false);
 
     try {
+      const reportsQuery = canViewAll
+        ? supabase.from('cult_reports').select('*')
+        : supabase.from('cult_reports').select('*').eq('user_id', user.id);
+      const visitorsQuery = canViewAll
+        ? supabase.from('new_visitors').select('*')
+        : supabase.from('new_visitors').select('*').eq('recorded_by', user.id);
+
       const [teamsRes, dressRes, reportsRes, visitorsRes, schedulesRes, extRes] = await Promise.all([
         supabase.from('protocol_teams').select('*').eq('is_active', true).order('sort_order'),
         supabase.from('protocol_dress_code').select('*'),
-        supabase.from('cult_reports').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(3),
-        supabase.from('new_visitors').select('*').eq('recorded_by', user.id).order('created_at', { ascending: false }).limit(5),
+        reportsQuery
+          .order('cult_date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(canViewAll ? 10 : 3),
+        visitorsQuery
+          .order('cult_date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(canViewAll ? 10 : 5),
         supabase.from('protocol_schedules')
           .select('*, protocol_teams(name, color)')
           .eq('is_active', true)
@@ -249,7 +290,7 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, canViewAll]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -258,17 +299,18 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
     if (!user) return;
     setSubmittingReport(true);
     try {
+      const totalAttendance = reportForm.men_count + reportForm.women_count + reportForm.children_count;
       const { error } = await supabase.from('cult_reports').insert({
         user_id: user.id,
         reporter_name: reportForm.reporter_name,
         cult_day: reportForm.cult_day,
-        cult_date: new Date().toISOString().split('T')[0],
+        cult_date: reportForm.cult_date || todayLocalISO(),
         men_count: reportForm.men_count,
         women_count: reportForm.women_count,
         children_count: reportForm.children_count,
         new_comers_count: reportForm.new_comers_count,
         empty_seats: reportForm.empty_seats,
-        // total_attendance est GENERATED ALWAYS — ne pas insérer
+        total_attendance: totalAttendance,
         incidents: reportForm.incidents || null,
         team_group: reportForm.team_group || null,
         extension_id: reportForm.extension_id || null,
@@ -278,6 +320,7 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
       addToast('Rapport soumis avec succès !', 'success');
       setReportForm(f => ({
         ...f,
+        cult_date: todayLocalISO(),
         men_count: 0, women_count: 0, children_count: 0,
         new_comers_count: 0, empty_seats: 0, incidents: '',
       }));
@@ -305,7 +348,7 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
         invited_by: visitorForm.invited_by || null,
         follow_up_type: visitorForm.follow_up_type || null,
         cult_day: visitorForm.cult_day,
-        cult_date: new Date().toISOString().split('T')[0],
+        cult_date: visitorForm.cult_date || todayLocalISO(),
         status: 'nouveau',
       });
       if (error) throw error;
@@ -313,7 +356,7 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
       setVisitorForm({
         visitor_name: '', visitor_phone: '', visitor_gender: '',
         visitor_quartier: '', how_known: '', invited_by: '',
-        follow_up_type: '', cult_day: 'dimanche',
+        follow_up_type: '', cult_day: 'dimanche', cult_date: todayLocalISO(),
       });
       fetchData();
     } catch (err) {
@@ -392,6 +435,14 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
           options={ALL_CULT_DAYS.map(d => ({ value: d, label: CULT_DAY_LABELS[d] }))}
         />
         <div className="flex flex-col gap-1">
+          <label className="text-xs text-muted">Date du culte</label>
+          <input
+            type="date" value={reportForm.cult_date}
+            onChange={e => setReportForm(f => ({ ...f, cult_date: e.target.value }))}
+            className={inputClass}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
           <label className="text-xs text-muted">Votre nom</label>
           <input
             type="text" value={reportForm.reporter_name}
@@ -405,7 +456,7 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
             onChange={v => setReportForm(f => ({ ...f, team_group: v }))}
             options={[
               { value: '', label: '— Aucune —' },
-              ...teams.map(t => ({ value: t.id, label: t.name })),
+              ...teams.map(t => ({ value: t.name, label: t.name })),
             ]}
           />
         )}
@@ -452,7 +503,7 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
                 <span className={`text-[11px] px-2 py-0.5 rounded-full border ${CULT_DAY_COLORS[r.cult_day]}`}>
                   {CULT_DAY_LABELS[r.cult_day]}
                 </span>
-                <span className="text-xs text-muted">{formatDate(r.created_at)}</span>
+                <span className="text-xs text-muted">{formatDate(r.cult_date)}</span>
                 <span className="text-xs text-cream">
                   Total : <span className="gold-text font-semibold">{r.total_attendance}</span>
                 </span>
@@ -558,6 +609,14 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
           onChange={v => setVisitorForm(f => ({ ...f, cult_day: v as CultDay }))}
           options={ALL_CULT_DAYS.map(d => ({ value: d, label: CULT_DAY_LABELS[d] }))}
         />
+        <div className="flex flex-col gap-1">
+          <label className="text-xs text-muted">Date de la visite</label>
+          <input
+            type="date" value={visitorForm.cult_date}
+            onChange={e => setVisitorForm(f => ({ ...f, cult_date: e.target.value }))}
+            className={inputClass}
+          />
+        </div>
       </div>
       <button
         type="button" onClick={handleSubmitVisitor}
@@ -579,7 +638,7 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
                     {CULT_DAY_LABELS[v.cult_day]}
                   </span>
                 )}
-                <span className="text-xs text-muted shrink-0">{formatDate(v.created_at)}</span>
+                <span className="text-xs text-muted shrink-0">{formatDate(v.cult_date)}</span>
               </div>
               <span className={`text-[10px] px-2 py-0.5 rounded-full shrink-0 ${STATUS_COLORS[v.status] || STATUS_COLORS.nouveau}`}>
                 {STATUS_LABELS[v.status] || v.status}
@@ -591,11 +650,20 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
     </div>
   );
 
-  const renderScheduleSection = () =>
-    schedules.length > 0 ? (
+  const renderScheduleSection = () => {
+    const currentWeek = getCurrentISOWeek();
+    const scheduleForDay = (day: CultDay) => {
+      const exact = schedules.find(
+        s => s.cult_day === day && s.week_number === currentWeek.week && s.year === currentWeek.year,
+      );
+      if (exact) return exact;
+      return schedules.find(s => s.cult_day === day && s.week_number == null);
+    };
+
+    return schedules.length > 0 ? (
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
         {ALL_CULT_DAYS.map(day => {
-          const daySchedule = schedules.find(s => s.cult_day === day);
+          const daySchedule = scheduleForDay(day);
           const teamColor = daySchedule?.team_color || '#6b7280';
           return (
             <div key={day} className="glass rounded-xl p-3 text-center space-y-2">
@@ -624,6 +692,7 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
         <p className="text-muted/60 text-xs mt-1">Contactez le responsable.</p>
       </div>
     );
+  };
 
   /* ═══════════════════════════════════════════════════════════════════
      Render
@@ -653,7 +722,7 @@ export function ProtocolSection(_props: ProtocolSectionProps) {
             >
               <div className="flex items-center gap-2.5">
                 <span className="text-lg">{section.icon}</span>
-                <span className="text-cream font-display text-headline-md">{section.label}</span>
+                <span className={`font-display text-headline-md ${isOpen ? accentClass : 'text-cream'}`}>{section.label}</span>
               </div>
               <ChevronDown
                 className={`w-5 h-5 text-muted transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
