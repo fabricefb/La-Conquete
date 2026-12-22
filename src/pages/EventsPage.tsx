@@ -487,6 +487,24 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
             </div>
 
             <RevealSection className="mt-8">
+              <div className="flex flex-col gap-4 border border-line bg-bg p-6 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="section-eyebrow">Première fois ?</p>
+                  <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
+                    Vous préparez votre première visite ? Découvrez comment se déroule un culte et
+                    faites-vous connaître pour être accueilli(e) et accompagné(e).
+                  </p>
+                </div>
+                <button
+                  onClick={() => onNavigate('premiere-visite')}
+                  className="btn-primary shrink-0 text-sm"
+                >
+                  Préparer ma visite <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </RevealSection>
+
+            <RevealSection className="mt-8">
               <button onClick={() => onNavigate('activities')} className="btn-link">
                 {weeklyCta} <ArrowRight className="h-4 w-4" />
               </button>

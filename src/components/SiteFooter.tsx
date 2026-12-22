@@ -38,6 +38,7 @@ const FOOTER_GROUPS: { title: string; links: FooterLink[] }[] = [
   {
     title: 'Vie de l’Église',
     links: [
+      { label: 'Première visite', page: 'premiere-visite' },
       { label: 'Cultes & horaires', page: 'activities' },
       { label: 'Génération Espoir — Jeunesse', page: 'jeunesse' },
       { label: 'Événements', page: 'events' },

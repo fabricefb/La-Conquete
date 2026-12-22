@@ -13,6 +13,7 @@ export const PUBLIC_PATHS: Partial<Record<Page, string>> = {
   events: '/agenda',
   media: '/medias',
   contact: '/contact',
+  'premiere-visite': '/premiere-visite',
   dons: '/dons',
   predications: '/predications',
   pasteurs: '/pasteurs',

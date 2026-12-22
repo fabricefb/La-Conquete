@@ -148,6 +148,7 @@ export function buildMenu(settingsMap: Record<string, string>): MenuItem[] {
           {
             title: 'S’engager',
             links: [
+              { label: 'Première visite', page: 'premiere-visite', icon: HandHeart },
               { label: 'Devenir membre', page: 'connexion', icon: LogIn },
               { label: 'Nous écrire', page: 'contact', icon: HandHeart },
             ],

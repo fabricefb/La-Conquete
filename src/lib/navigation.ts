@@ -6,6 +6,7 @@ export type Page =
   | 'events'
   | 'media'
   | 'contact'
+  | 'premiere-visite'
   | 'dons'
   | 'admin'
   | 'introuvable'

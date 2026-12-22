@@ -21,5 +21,6 @@ export const PAGE_HERO_IMAGES: Record<string, string> = {
   missions: '/church-photo-2.webp',
   pasteurs: '/church-photo-3.webp',
   predications: '/church-photo-1.webp',
+  'premiere-visite': '/church-photo-2.webp',
   vision: '/church-photo-1.webp',
 };

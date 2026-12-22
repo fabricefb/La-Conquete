@@ -21,6 +21,7 @@ const ACTIVE_ALIAS: Partial<Record<Page, Page>> = {
   verset: 'home',
   evangelisation: 'home',
   jeunesse: 'home',
+  'premiere-visite': 'home',
   admin: 'dashboard',
   pastoral: 'dashboard',
   communication: 'dashboard',
