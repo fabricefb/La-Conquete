@@ -67,7 +67,8 @@ function PastorPortrait({ pastor, className = '', onNavigate }: PastorPortraitPr
         </div>
       )}
 
-      <div className="absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/25 to-transparent" />
+      <div className="pointer-events-none absolute inset-0 bg-ink-950/10" />
+      <div className="absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/35 to-ink-950/5" />
 
       <div className="absolute inset-x-0 bottom-0 z-10 p-4 sm:p-5">
         <h3 className="person-name text-white">{name}</h3>
@@ -122,8 +123,8 @@ export function PastoralBureau({ pastors, label, title, onNavigate }: PastoralBu
               pastor={pastor}
               className={
                 i === 0
-                  ? 'col-span-2 aspect-[4/5] sm:col-span-2 sm:aspect-[16/10] lg:col-span-1 lg:aspect-auto lg:h-[560px]'
-                  : 'aspect-[3/4] lg:aspect-auto lg:h-[560px]'
+                  ? 'col-span-2 aspect-[4/5] sm:col-span-2 sm:aspect-[16/10] lg:col-span-1 lg:aspect-auto lg:h-[500px]'
+                  : 'aspect-[3/4] lg:aspect-auto lg:h-[500px]'
               }
               onNavigate={onNavigate}
             />

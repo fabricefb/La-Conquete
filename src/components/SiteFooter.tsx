@@ -51,9 +51,7 @@ const FOOTER_GROUPS: { title: string; links: FooterLink[] }[] = [
     links: [
       { label: 'Annonces', page: 'annonces' },
       { label: 'Communiqués', page: 'communiques' },
-      { label: 'Blog & enseignements', page: 'blog' },
       { label: 'Verset du jour', page: 'verset' },
-      { label: 'Événements', page: 'events' },
     ],
   },
   {
@@ -62,7 +60,6 @@ const FOOTER_GROUPS: { title: string; links: FooterLink[] }[] = [
       { label: 'Prédications', page: 'predications' },
       { label: 'Toutes les vidéos', page: 'media' },
       { label: 'Blog & enseignements', page: 'blog' },
-      { label: 'Verset du jour', page: 'verset' },
     ],
   },
 ];

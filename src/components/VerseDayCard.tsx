@@ -640,7 +640,7 @@ export function VerseQuote({ config, className = '' }: VerseQuoteProps) {
         className="verse-quote text-xl leading-relaxed sm:text-2xl"
       />
       <p
-        className="mt-8 text-[11px] font-semibold uppercase tracking-[0.22em]"
+        className="mt-5 text-[11px] font-semibold uppercase tracking-[0.22em]"
         style={{ color: config.accent_color }}
       >
         {verse.reference ? `— ${verse.reference}` : ''}
@@ -656,7 +656,7 @@ export function VerseQuote({ config, className = '' }: VerseQuoteProps) {
         </p>
       )}
 
-      <div className="relative mt-9 flex justify-center" ref={menuRef}>
+      <div className="relative mt-6 flex justify-center" ref={menuRef}>
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}

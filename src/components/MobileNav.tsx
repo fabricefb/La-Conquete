@@ -41,7 +41,7 @@ export function MobileNav({ onNavigate, active }: MobileNavProps) {
   const resolvedActive = ACTIVE_ALIAS[active] ?? active;
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 flex h-16 items-center justify-around glass px-2 xl:hidden pb-[max(0px,env(safe-area-inset-bottom))]">
+    <nav className="fixed bottom-0 left-0 right-0 z-40 flex h-16 items-center justify-around glass px-2 lg:hidden pb-[max(0px,env(safe-area-inset-bottom))]">
       {items.map((item) => {
         const Icon = item.icon;
         const isActive = resolvedActive === item.key;

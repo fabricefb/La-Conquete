@@ -638,7 +638,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
                 { num: '02', title: pillar2Title, desc: pillar2Desc },
                 { num: '03', title: pillar3Title, desc: pillar3Desc },
               ].map(({ num, title, desc }, i) => (
-                <RevealSection key={num} className={`reveal-delay-${i + 1}`}>
+                <RevealSection key={num} className={`reveal-delay-${i + 1} h-full`}>
                   <div className="group relative flex h-full flex-col bg-bg-card p-6 transition-colors duration-300 hover:bg-bg-card-hover sm:p-8">
                     <span className="font-hero text-5xl leading-none text-evangile-400/80">{num}</span>
                     <span className="mt-5 h-px w-10 bg-evangile-600" />
@@ -882,7 +882,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
                     <span className="explore-card-plate absolute inset-0" aria-hidden="true" />
                     <span
                       className="explore-card-photo absolute inset-0 block"
-                      style={{ animationDelay: `${0.18 + i * 0.09}s` }}
+                      style={{ animationDelay: `${0.04 + i * 0.05}s` }}
                     >
                       <img
                         src={imgUrl}
@@ -1008,7 +1008,7 @@ export function HomePage({ onNavigate, openAuth }: HomePageProps) {
       {/* ═══════ SECTION: VERSET DU JOUR (citation + partage) ═══════ */}
       {isSectionVisible('verse_day') && (
       <section
-        className="border-y border-line py-16 md:py-24 lg:py-28"
+        className="border-y border-line bg-radial-primary py-12 md:py-16 lg:py-20"
         style={{ backgroundColor: 'rgb(var(--bg-rgb))', ...getSectionStyle('verse_day') }}
       >
         <div className="mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">

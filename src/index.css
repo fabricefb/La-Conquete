@@ -657,7 +657,7 @@ html[style*="--custom-body-font"] body {
   /* Signature du fond : le mot géant en filigrane, hors cadre. */
   .watermark {
     @apply font-hero uppercase select-none pointer-events-none;
-    color: rgb(var(--text-rgb) / 0.045);
+    color: rgb(var(--text-rgb) / 0.035);
     line-height: 0.8;
     letter-spacing: 0.02em;
   }
@@ -679,8 +679,8 @@ html[style*="--custom-body-font"] body {
      re-render React pendant le défilement. */
   @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
     .pastor-drift { will-change: transform; }
-    .pastor-drift-right { transform: translate3d(calc((var(--pastor-p, 0.5) - 0.5) * 120px), 0, 0); }
-    .pastor-drift-left { transform: translate3d(calc((0.5 - var(--pastor-p, 0.5)) * 120px), 0, 0); }
+    .pastor-drift-right { transform: translate3d(calc((var(--pastor-p, 0.5) - 0.5) * 40px), 0, 0); }
+    .pastor-drift-left { transform: translate3d(calc((0.5 - var(--pastor-p, 0.5)) * 40px), 0, 0); }
     .pastor-word-bg {
       transform: translate3d(0, calc((var(--pastor-p, 0.5) - 0.5) * -70px), 0) scale(1.08);
     }
@@ -760,7 +760,7 @@ html[style*="--custom-body-font"] body {
       line-height: 1;
       letter-spacing: 0.08em;
       white-space: nowrap;
-      color: rgb(var(--text-rgb) / 0.06);
+      color: rgb(var(--text-rgb) / 0.045);
       pointer-events: none;
       user-select: none;
     }
@@ -1065,7 +1065,10 @@ html[style*="--custom-body-font"] body {
     to   { opacity: 1; transform: scale(1); }
   }
   .reveal.in .explore-card-photo {
-    animation: explore-photo-in 1.15s var(--anim-reveal-ease, cubic-bezier(0.22, 1, 0.36, 1)) both;
+    animation: explore-photo-in 0.55s var(--anim-reveal-ease, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal.in .explore-card-photo { animation: none; }
   }
 
   /* ─── Entrée en cascade des textes à l'intérieur des blocs révélés ───
@@ -1513,7 +1516,7 @@ html[style*="--custom-body-font"] body {
   .mobile-bottom-pad {
     padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
   }
-  @media (min-width: 1280px) {
+  @media (min-width: 1024px) {
     .mobile-bottom-pad { padding-bottom: 0; }
   }
 

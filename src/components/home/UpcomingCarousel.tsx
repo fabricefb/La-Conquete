@@ -194,7 +194,7 @@ export function UpcomingCarousel({ events, agenda, serviceImages = {}, serviceCt
             {slides.map((slide, i) => (
               <article
                 key={slide.key}
-                className="relative flex min-h-[31rem] w-full shrink-0 flex-col sm:min-h-[35rem]"
+                className="relative flex min-h-[28rem] w-full shrink-0 flex-col sm:min-h-[32rem]"
                 aria-hidden={i !== index}
               >
                 <img
@@ -207,8 +207,9 @@ export function UpcomingCarousel({ events, agenda, serviceImages = {}, serviceCt
                   {...{ fetchpriority: i === 0 ? 'high' : 'low' }}
                   decoding="async"
                 />
-                <div className="absolute inset-0 bg-gradient-to-r from-ink-950/95 via-ink-950/70 to-ink-950/20" />
-                <div className="absolute inset-0 bg-gradient-to-t from-ink-950/95 via-transparent to-transparent" />
+                <div className="absolute inset-0 bg-ink-950/25" />
+                <div className="absolute inset-0 bg-gradient-to-r from-ink-950 via-ink-950/85 to-ink-950/25" />
+                <div className="absolute inset-0 bg-gradient-to-t from-ink-950/95 via-transparent to-ink-950/30" />
                 <div className="grid-lines pointer-events-none absolute inset-0 opacity-60" />
 
                 <div className="relative z-10 flex flex-1 flex-col justify-between gap-10 p-6 sm:p-10">

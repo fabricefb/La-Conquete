@@ -4,9 +4,9 @@ import {
   CalendarClock,
   HandHeart,
   Heart,
-  MessageCircle,
   Quote,
   X,
+  Zap,
   type LucideIcon,
 } from '../../lib/icons';
 import type { Page } from '../../lib/navigation';
@@ -87,7 +87,7 @@ export function QuickActions({ onNavigate }: QuickActionsProps) {
   return (
     <div
       ref={rootRef}
-      className="fixed bottom-[4.75rem] right-4 z-[70] flex flex-col items-end gap-3 animate-fade-up xl:bottom-5 xl:right-6"
+      className="fixed bottom-[4.75rem] right-4 z-[70] flex flex-col items-end gap-3 animate-fade-up lg:bottom-6 lg:right-6"
     >
       {open && (
         <div
@@ -148,11 +148,11 @@ export function QuickActions({ onNavigate }: QuickActionsProps) {
         aria-expanded={open}
         aria-controls="quick-actions-menu"
         aria-label={open ? 'Fermer les accès rapides' : 'Ouvrir les accès rapides'}
-        className={`group relative flex h-14 w-14 items-center justify-center bg-evangile-600 text-white shadow-[0_16px_40px_rgba(0,0,0,0.35)] transition-[filter] duration-200 hover:brightness-110 active:brightness-95 ${
+        className={`group relative flex h-14 w-14 items-center justify-center rounded-full bg-evangile-600 text-white shadow-[0_16px_40px_rgba(0,0,0,0.35)] transition-[filter,transform] duration-200 hover:scale-[1.04] hover:brightness-110 active:scale-95 active:brightness-95 ${
           hasNotificationBell ? 'mr-[3.75rem]' : ''
         }`}
       >
-        {open ? <X className="h-5 w-5" /> : <MessageCircle className="h-5 w-5" />}
+        {open ? <X className="h-5 w-5" /> : <Zap className="h-5 w-5" />}
 
         {!open && (
           <span
