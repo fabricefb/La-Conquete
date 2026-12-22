@@ -28,9 +28,10 @@
 BEGIN;
 
 -- ─── 1. Retrait de l'objet obsolète submit_prayer_request ──────────────────
+-- Ne pas faire de REVOKE ciblé ici : si la fonction n'existe pas en production,
+-- PostgreSQL lève 42883 (REVOKE n'accepte pas IF EXISTS). DROP IF EXISTS suffit
+-- et supprime de toute façon les privilèges attachés à la fonction.
 
-REVOKE ALL ON FUNCTION public.submit_prayer_request(text, text, boolean, boolean)
-  FROM PUBLIC, anon, authenticated;
 DROP FUNCTION IF EXISTS public.submit_prayer_request(text, text, boolean, boolean);
 
 -- ─── 2. Balayage : aucun anon sur les fonctions SECURITY DEFINER ───────────
