@@ -133,7 +133,8 @@ function toDateInput(dateStr: string | null): string {
 }
 
 function newLinkToken(): string {
-  const bytes = new Uint8Array(8);
+  // 192 bits : un lien de communiqué partagé ne doit pas être devinable.
+  const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }

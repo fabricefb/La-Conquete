@@ -67,52 +67,15 @@ export function ForgotPasswordForm({ onBack, onSwitchToLogin }: ForgotPasswordFo
     }
   };
 
-  /* ─── Send reset via WhatsApp (lookup email by phone) ────── */
-  const handleWhatsAppReset = async () => {
-    if (!phone || phone.length < 9) {
-      addToast('Veuillez entrer un numéro de téléphone valide.', 'error');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      // Look up the user's profile by phone number
-      const cleanPhone = phone.replace(/[\s\-\+\(\)]/g, '');
-
-      // Recherche côté serveur (table verrouillée par RLS) ; repli direct en mode local.
-      const { data: rpcEmail, error: lookupErr } = await supabase.rpc('lookup_email_by_phone', { p_phone: cleanPhone });
-      let userEmail = typeof rpcEmail === 'string' ? rpcEmail : '';
-
-      if (lookupErr?.code === 'LOCAL_RPC') {
-        const { data: profiles } = await supabase
-          .from('user_profiles')
-          .select('email')
-          .or(`phone.ilike.%${cleanPhone}%,phone.ilike.%+${cleanPhone}%,phone.ilike.%${phone}%`);
-        userEmail = (profiles?.[0] as { email?: string } | undefined)?.email ?? '';
-      }
-
-      if (!userEmail) {
-        addToast('Aucun compte trouvé avec ce numéro.', 'error');
-        return;
-      }
-
-      // Send the Supabase reset email to the found email
-      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(userEmail, {
-        redirectTo: `${window.location.origin}${window.location.pathname}#connexion`,
-      });
-
-      if (resetErr) {
-        addToast("Erreur lors de l'envoi du lien. Contactez l'administrateur via WhatsApp.", 'error');
-        return;
-      }
-
-      setSent(true);
-      addToast(`Lien envoyé à l'adresse ${userEmail} associée à ce numéro.`, 'success');
-    } catch (err) {
-      addToast('Erreur lors de la recherche. Veuillez réessayer.', 'error');
-    } finally {
-      setLoading(false);
-    }
+  /* ─── Contact admin via WhatsApp ─────────────────────────────
+     Aucune recherche d'email par téléphone n'est effectuée : révéler
+     l'adresse associée à un numéro permettrait d'énumérer les comptes.
+     Le secrétariat vérifie l'identité avant d'envoyer le lien. */
+  const contactAdminWhatsApp = () => {
+    const message = encodeURIComponent(
+      "Bonjour, je n'arrive pas à récupérer mon mot de passe sur le site de La Conquête. Pouvez-vous m'aider ? Mon numéro : " + phone.trim()
+    );
+    window.open(`https://wa.me/${ADMIN_WHATSAPP}?text=${message}`, '_blank', 'noopener,noreferrer');
   };
 
   /* ─── Submit handler ──────────────────────────────────────── */
@@ -121,16 +84,12 @@ export function ForgotPasswordForm({ onBack, onSwitchToLogin }: ForgotPasswordFo
     if (method === 'email') {
       await handleEmailReset();
     } else {
-      await handleWhatsAppReset();
+      if (!phone || phone.replace(/\D/g, '').length < 9) {
+        addToast('Veuillez entrer un numéro de téléphone valide.', 'error');
+        return;
+      }
+      contactAdminWhatsApp();
     }
-  };
-
-  /* ─── Contact admin via WhatsApp ──────────────────────────── */
-  const contactAdminWhatsApp = () => {
-    const message = encodeURIComponent(
-      "Bonjour, je n'arrive pas à récupérer mon mot de passe sur le site de La Conquête. Pouvez-vous m'aider ? Mon numéro : " + phone
-    );
-    window.open(`https://wa.me/${ADMIN_WHATSAPP}?text=${message}`, '_blank', 'noopener,noreferrer');
   };
 
   /* ─── Success state ──────────────────────────────────────── */
@@ -145,9 +104,7 @@ export function ForgotPasswordForm({ onBack, onSwitchToLogin }: ForgotPasswordFo
           Lien envoyé !
         </h3>
         <p className="auth-text-muted text-sm mb-6 leading-relaxed" style={FONT_BODY}>
-          {method === 'email'
-            ? "Si un compte existe avec cette adresse, vous recevrez un email avec un lien pour réinitialiser votre mot de passe."
-            : "Un lien de réinitialisation a été envoyé à l'adresse email associée à votre numéro."}
+          Si un compte existe avec cette adresse, vous recevrez un email avec un lien pour réinitialiser votre mot de passe.
         </p>
 
         <div className="auth-info-box border rounded-xl p-4 mb-6">
@@ -248,7 +205,7 @@ export function ForgotPasswordForm({ onBack, onSwitchToLogin }: ForgotPasswordFo
               />
             </div>
             <p className="auth-text-muted text-xs mt-1.5" style={FONT_BODY}>
-              Nous chercherons votre compte et enverrons le lien à l'email associé.
+              Pour votre sécurité, l'adresse email d'un compte n'est jamais communiquée. Le secrétariat vérifie votre identité sur WhatsApp avant de vous envoyer le lien.
             </p>
           </div>
         )}
@@ -267,30 +224,11 @@ export function ForgotPasswordForm({ onBack, onSwitchToLogin }: ForgotPasswordFo
           ) : (
             <>
               <KeyRound className="w-4 h-4" />
-              {method === 'email' ? 'Envoyer le lien par email' : 'Recevoir le lien'}
+              {method === 'email' ? 'Envoyer le lien par email' : 'Contacter le secrétariat'}
             </>
           )}
         </button>
       </form>
-
-      {/* ── Contact admin fallback ───────────────────────── */}
-      {method === 'whatsapp' && (
-        <div className="mt-6 pt-6 border-t border-white/10 auth-whatsapp-divider">
-          <p className="auth-text-muted text-xs text-center mb-3" style={FONT_BODY}>
-            Vous n'avez pas reçu le lien ? Contactez l'administrateur directement.
-          </p>
-          <button
-            type="button"
-            onClick={contactAdminWhatsApp}
-            className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl border
-              border-green-500/30 bg-green-500/5
-              text-green-400 hover:bg-green-500/10
-              transition-all text-sm font-medium cursor-pointer" style={FONT_BODY}>
-            <MessageCircle className="w-4 h-4" />
-            Contacter l'admin sur WhatsApp
-          </button>
-        </div>
-      )}
 
       {/* ── Back to login ────────────────────────────────── */}
       <p className="auth-text-muted text-center text-sm mt-6" style={FONT_BODY}>

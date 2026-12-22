@@ -6,7 +6,7 @@
    ═══════════════════════════════════════════════════════════════════ */
 import { useState } from 'react';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
-import { phoneAlreadyUsed } from '../../lib/phone';
+import { isDuplicatePhoneError } from '../../lib/phone';
 import { useToast } from '../../contexts/ToastContext';
 import {
   Mail, Lock, User, Phone, ArrowRight, ChevronLeft,
@@ -45,7 +45,6 @@ export function SignupForm({ onComplete, onSwitchToLogin }: SignupFormProps) {
   const { addToast } = useToast();
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
-  const [checking, setChecking] = useState(false);
 
   /* ── Step 0: Compte (téléphone + mot de passe) ───────────── */
   const [phone, setPhone] = useState('');
@@ -91,17 +90,8 @@ export function SignupForm({ onComplete, onSwitchToLogin }: SignupFormProps) {
   };
 
   /* ── Next / Back ─────────────────────────────────────────── */
-  const next = async () => {
+  const next = () => {
     if (!validateStep()) return;
-    if (step === 0) {
-      setChecking(true);
-      const used = await phoneAlreadyUsed(phone);
-      setChecking(false);
-      if (used) {
-        addToast('Ce numéro est déjà rattaché à un compte. Connectez-vous plutôt.', 'error');
-        return;
-      }
-    }
     setStep(s => Math.min(s + 1, STEPS.length - 1));
   };
   const back = () => setStep(s => Math.max(s - 1, 0));
@@ -116,12 +106,6 @@ export function SignupForm({ onComplete, onSwitchToLogin }: SignupFormProps) {
       }
       // Déterminer l'email à utiliser
       const finalEmail = email.trim() || phoneToEmail(phone);
-
-      // Dernier contrôle : deux onglets ouverts ne peuvent pas créer deux comptes.
-      if (await phoneAlreadyUsed(phone)) {
-        addToast('Ce numéro est déjà rattaché à un compte. Connectez-vous plutôt.', 'error');
-        return;
-      }
 
       const { data, error } = await supabase.auth.signUp({
         email: finalEmail,
@@ -165,9 +149,10 @@ export function SignupForm({ onComplete, onSwitchToLogin }: SignupFormProps) {
             .upsert(baseProfileData, { onConflict: 'id' });
 
           /* L'index unique sur le numéro est le dernier rempart : si un
-             doublon passe malgré le contrôle, on annule la session créée
-             pour ne pas laisser un compte sans profil. */
-          if (profileError?.code === '23505') {
+             doublon passe, on supprime le compte tout juste créé (sans
+             profil) pour ne pas laisser de compte orphelin. */
+          if (isDuplicatePhoneError(profileError)) {
+            try { await supabase.rpc('delete_incomplete_signup'); } catch { /* migration pas encore appliquée */ }
             await supabase.auth.signOut();
             addToast('Ce numéro est déjà rattaché à un compte. Connectez-vous plutôt.', 'error');
             return;
@@ -394,13 +379,13 @@ export function SignupForm({ onComplete, onSwitchToLogin }: SignupFormProps) {
           </button>
         )}
         {step < STEPS.length - 1 ? (
-          <button onClick={next} disabled={checking}
+          <button onClick={next}
             className="flex-1 flex items-center justify-center gap-2 px-6 py-3.5
               bg-gradient-to-r from-red-500 to-red-600 text-white font-semibold rounded-xl
               hover:from-red-600 hover:to-red-700 active:scale-[0.98]
               transition-all duration-200 shadow-lg shadow-red-500/20
-              text-sm cursor-pointer disabled:opacity-60 disabled:cursor-wait" style={FONT_BODY}>
-            {checking ? <Loader2 className="w-4 h-4 animate-spin" /> : (<>Continuer <ArrowRight className="w-4 h-4" /></>)}
+              text-sm cursor-pointer" style={FONT_BODY}>
+            Continuer <ArrowRight className="w-4 h-4" />
           </button>
         ) : (
           <button onClick={handleSubmit} disabled={submitting}
