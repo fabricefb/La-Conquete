@@ -4,6 +4,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { getFullRoleLabel } from '../../../lib/permissions';
 import { tabsForProfile, serviceSpaceLabel } from '../../../lib/adminAccess';
 import { SecretariatCommunications } from '../../dashboard/SecretariatCommunications';
+import { CommunicationSubmissionsPanel } from '../CommunicationSubmissionsPanel';
 import {
   Users, Clock, Calendar, Building2, ChevronRight, LayoutDashboard,
   UserCheck, Megaphone, Heart, ClipboardList, Shield, MessageSquare,
@@ -297,6 +298,9 @@ export function MySpaceTab({ onTabChange, onNavigate }: MySpaceTabProps) {
           )}
         </section>
       </div>
+
+      {/* Proposer un communiqué (validé par le secrétariat ou le pasteur) */}
+      <CommunicationSubmissionsPanel />
 
       {/* Communiqués qui me concernent */}
       <SecretariatCommunications />

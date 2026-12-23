@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Bell, CheckCheck, Info, Calendar, FileText, AlertTriangle,
-  Heart, MessageSquare, Loader2, Mic,
+  Heart, MessageSquare, Loader2, Mic, Megaphone,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -21,6 +21,7 @@ const NOTIF_ICONS: Record<string, React.ReactNode> = {
   general: <Bell className="h-4 w-4 text-cream/70" />,
   protocol: <Calendar className="h-4 w-4 text-accent-500" />,
   orator_form: <Mic className="h-4 w-4 text-amber-400" />,
+  communication_submission: <Megaphone className="h-4 w-4 text-accent-500" />,
 };
 
 function timeAgo(dateStr: string): string {
@@ -102,6 +103,25 @@ export function NotificationCenter() {
     if (error) console.error('markAsRead error:', error.message);
   };
 
+  const handleOpen = (n: NotificationItem) => {
+    markAsRead(n.id);
+    setOpen(false);
+    if (!n.link) return;
+    /* Liens internes : « #bo?tab=communiques » ouvre le back-office sur
+       l'onglet demandé ; les liens historiques (« #dashboard ») restent
+       valables. */
+    const [hashPart, queryPart] = n.link.split('?');
+    const tab = queryPart ? new URLSearchParams(queryPart).get('tab') : null;
+    if (tab) {
+      sessionStorage.setItem('lc_bo_tab', tab);
+      window.dispatchEvent(new CustomEvent('lc:bo-tab', { detail: tab }));
+    }
+    if (hashPart && hashPart !== '#') {
+      const next = hashPart.startsWith('#') ? hashPart : `#${hashPart}`;
+      if (window.location.hash !== next) window.location.hash = next;
+    }
+  };
+
   const markAllAsRead = async () => {
     setMarkingAll(true);
     setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
@@ -164,7 +184,7 @@ export function NotificationCenter() {
               notifications.map(n => (
                 <button
                   key={n.id}
-                  onClick={() => markAsRead(n.id)}
+                  onClick={() => handleOpen(n)}
                   className={`w-full text-left px-4 py-3 transition hover:bg-white/5 border-b border-white/5 last:border-0 ${
                     !n.is_read ? 'border-l-2 border-evangile-600 bg-accent-400/5' : ''
                   }`}
@@ -180,7 +200,7 @@ export function NotificationCenter() {
                         </p>
                         {!n.is_read && <span className="h-2 w-2 shrink-0 rounded-full bg-evangile-600" />}
                       </div>
-                      <p className="text-xs text-muted line-clamp-2 mt-0.5">{n.message}</p>
+                      <p className="text-xs text-muted line-clamp-2 mt-0.5">{n.message || n.body}</p>
                       <p className="text-[10px] text-muted/60 mt-1">{timeAgo(n.created_at)}</p>
                     </div>
                   </div>

@@ -141,6 +141,16 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
     sessionStorage.setItem('lc_bo_tab', tab);
   }
 
+  /* Une notification peut demander un onglet précis (ex. « communiques »). */
+  useEffect(() => {
+    const onRequestedTab = (e: Event) => {
+      const tab = (e as CustomEvent<string>).detail as AdminTab | undefined;
+      if (tab) changeTab(tab);
+    };
+    window.addEventListener('lc:bo-tab', onRequestedTab);
+    return () => window.removeEventListener('lc:bo-tab', onRequestedTab);
+  }, []);
+
   // While checking auth session or loading profile after login
   if (loading || profileLoading) {
     return (

@@ -27,8 +27,9 @@ import {
   ChevronDown, ChevronUp, Check, Search, Filter,
   MessageCircle, Calendar, Clock, UserPlus, Activity,
   Heart, BookOpen, AlertTriangle, Zap, UserCheck,
-  ChevronRight, TrendingUp,
+  ChevronRight, TrendingUp, BarChart3,
 } from 'lucide-react';
+import { EvangelismReportSection } from './EvangelismReportSection';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -40,6 +41,7 @@ const SUB_TABS = [
   { key: 'contacts', label: 'Contacts', Icon: Users },
   { key: 'rdv', label: 'Rendez-vous', Icon: Calendar },
   { key: 'suivi', label: 'Suivi', Icon: Phone },
+  { key: 'stats', label: 'Rapport', Icon: BarChart3 },
 ] as const;
 type SubTab = typeof SUB_TABS[number]['key'];
 
@@ -752,6 +754,20 @@ export function EvangelismTab() {
     return { total, convRate };
   }, [contacts, stats]);
 
+  // ── Relances en retard et contacts à recontacter ──────────────────
+  const overdueFollowups = useMemo(
+    () => followups.filter((f) => !f.completed_at && f.scheduled_date < todayISO()),
+    [followups],
+  );
+  const staleContacts = useMemo(() => {
+    const limit = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    return contacts.filter((c) => {
+      if (c.status !== 'a_contacter') return false;
+      const created = new Date(c.first_contact_at || c.created_at).getTime();
+      return !Number.isNaN(created) && created < limit;
+    });
+  }, [contacts]);
+
   // ═══════════════════════════════════════════════════════════════════
   // Render
   // ═══════════════════════════════════════════════════════════════════
@@ -810,8 +826,42 @@ export function EvangelismTab() {
         ))}
       </div>
 
+      {/* ── Alertes de suivi ─────────────────────────────────────── */}
+      {(overdueFollowups.length > 0 || staleContacts.length > 0) && (
+        <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <p className="text-sm font-medium text-amber-200">
+                Relances à traiter
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {overdueFollowups.length > 0 && (
+                  <button
+                    onClick={() => setSubTab('suivi')}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/20"
+                  >
+                    <Clock className="h-3.5 w-3.5" />
+                    {overdueFollowups.length} suivi{overdueFollowups.length > 1 ? 's' : ''} en retard
+                  </button>
+                )}
+                {staleContacts.length > 0 && (
+                  <button
+                    onClick={() => setSubTab('contacts')}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/20"
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    {staleContacts.length} contact{staleContacts.length > 1 ? 's' : ''} à recontacter
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── Sub-tab navigation ────────────────────────────────────── */}
-      <div className="flex gap-1 rounded-xl bg-white/5 p-1">
+      <div className="flex flex-wrap gap-1 rounded-xl bg-white/5 p-1">
         {SUB_TABS.map(({ key, label, Icon }) => (
           <button
             key={key}
@@ -1840,6 +1890,18 @@ export function EvangelismTab() {
             </div>
           )}
         </div>
+      )}
+
+      {/* ═══════════════════════════════════════════════════════════════
+          SUB-TAB: RAPPORT & ANALYSE
+          ═══════════════════════════════════════════════════════════════ */}
+      {subTab === 'stats' && (
+        <EvangelismReportSection
+          contacts={contacts}
+          outings={outings}
+          followups={followups}
+          stats={stats}
+        />
       )}
 
       {/* ═══════════════════════════════════════════════════════════════

@@ -1032,8 +1032,9 @@ export interface NotificationItem {
   id: string;
   user_id: string;
   title: string;
-  message: string;
-  type: 'prayer_prayed' | 'service_assigned' | 'service_accepted' | 'service_declined' | 'role_approved' | 'role_rejected' | 'new_post' | 'new_comment' | 'daily_thought' | 'general' | 'visitor_assigned' | 'onboarding_reminder' | 'protocol' | 'orator_form' | 'tag_mention' | 'dept_request_approved' | 'dept_request_received' | 'communique_published' | 'bureau_vote' | 'donation_received' | 'assignment' | 'reminder' | 'alert' | 'info' | 'visit' | 'prayer';
+  message?: string;
+  body?: string | null;
+  type: 'prayer_prayed' | 'service_assigned' | 'service_accepted' | 'service_declined' | 'role_approved' | 'role_rejected' | 'new_post' | 'new_comment' | 'daily_thought' | 'general' | 'visitor_assigned' | 'onboarding_reminder' | 'protocol' | 'orator_form' | 'communication_submission' | 'tag_mention' | 'dept_request_approved' | 'dept_request_received' | 'communique_published' | 'bureau_vote' | 'donation_received' | 'assignment' | 'reminder' | 'alert' | 'info' | 'visit' | 'prayer';
   is_read: boolean;
   link?: string;
   created_at: string;

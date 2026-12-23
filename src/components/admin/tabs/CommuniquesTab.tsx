@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
+import { CommunicationSubmissionsPanel } from '../CommunicationSubmissionsPanel';
 import { getCategoryPermissions } from '../../../lib/permissions';
 import {
   Plus, Trash2, Save, X, Edit3, Loader2, Eye, EyeOff, Copy, Link2,
@@ -447,6 +448,9 @@ export function CommuniquesTab() {
           </button>
         )}
       </div>
+
+      {/* Demandes de communiqué des départements (validation) */}
+      <CommunicationSubmissionsPanel mode="review" />
 
       {/* Form panel */}
       {formOpen && (
