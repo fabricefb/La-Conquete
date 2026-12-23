@@ -108,7 +108,7 @@ export function MySpaceTab({ onTabChange, onNavigate }: MySpaceTabProps) {
           .select('department_id,role_in_dept')
           .eq('user_id', user.id)
           .eq('is_active', true),
-        supabase.from('departments').select('id,name,accent_color').eq('is_active', true),
+        supabase.from('departments').select('id,name,accent_color,leader_id').eq('is_active', true),
         supabase
           .from('creneaux')
           .select('id,title,date,start_time,end_time,location,status,target_department_id')
@@ -122,15 +122,22 @@ export function MySpaceTab({ onTabChange, onNavigate }: MySpaceTabProps) {
       if (cancelled) return;
 
       const deptMap = new Map(
-        ((deptsRes.data ?? []) as { id: string; name: string; accent_color: string | null }[])
+        ((deptsRes.data ?? []) as { id: string; name: string; accent_color: string | null; leader_id: string | null }[])
           .map((d) => [d.id, d]),
       );
       const mine = ((membershipsRes.data ?? []) as { department_id: string; role_in_dept: string }[])
         .map((m) => {
           const dept = deptMap.get(m.department_id);
-          return dept
-            ? { id: dept.id, name: dept.name, accent_color: dept.accent_color, role_in_dept: m.role_in_dept }
-            : null;
+          if (!dept) return null;
+          /* Le chef est référencé par departments.leader_id ; le rôle « leader »
+             dans department_members reste accepté en complément. */
+          const isLeader = m.role_in_dept === 'leader' || dept.leader_id === user.id;
+          return {
+            id: dept.id,
+            name: dept.name,
+            accent_color: dept.accent_color,
+            role_in_dept: isLeader ? 'leader' : m.role_in_dept,
+          };
         })
         .filter((d): d is MyDepartment => d !== null);
 

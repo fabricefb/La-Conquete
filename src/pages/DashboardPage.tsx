@@ -341,7 +341,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           const deptIds = [...new Set(deptMembers.map((d: any) => d.department_id))];
           const posIds = [...new Set((deptMembers as any[]).map((d: any) => d.position_id).filter(Boolean))];
           const [deptsRes, posRes] = await Promise.all([
-            supabase.from('departments').select('id, name, accent_color, icon_name, meeting_schedule').in('id', deptIds),
+            supabase.from('departments').select('id, name, accent_color, icon_name, meeting_schedule, leader_id').in('id', deptIds),
             posIds.length > 0 ? supabase.from('positions').select('id, name').in('id', posIds) : Promise.resolve({ data: [] }),
           ]);
           deptMap = Object.fromEntries((deptsRes.data || []).map((d: any) => [d.id, d]));
@@ -371,7 +371,11 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           accent_color: deptMap[dm.department_id]?.accent_color || 'gold',
           icon_name: deptMap[dm.department_id]?.icon_name || 'Star',
           meeting_schedule: deptMap[dm.department_id]?.meeting_schedule || null,
-          role_in_dept: dm.role_in_dept ?? null,
+          /* Le chef est référencé par departments.leader_id ; le rôle « leader »
+             dans department_members reste accepté en complément. */
+          role_in_dept: dm.role_in_dept === 'leader' || deptMap[dm.department_id]?.leader_id === userId
+            ? 'leader'
+            : (dm.role_in_dept ?? null),
         }));
 
         setEvents((eventData || []) as ChurchEvent[]);
@@ -479,7 +483,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                 const rDeptIds = [...new Set(activeRepaired.map((d: any) => d.department_id))];
                 const rPosIds = [...new Set(activeRepaired.map((d: any) => d.position_id).filter(Boolean))];
                 const [rDeptsRes, rPosRes] = await Promise.all([
-                  supabase.from('departments').select('id, name, accent_color, icon_name, meeting_schedule').in('id', rDeptIds),
+                  supabase.from('departments').select('id, name, accent_color, icon_name, meeting_schedule, leader_id').in('id', rDeptIds),
                   rPosIds.length > 0 ? supabase.from('positions').select('id, name').in('id', rPosIds) : Promise.resolve({ data: [] }),
                 ]);
                 const rDeptMap = Object.fromEntries((rDeptsRes.data || []).map((d: any) => [d.id, d]));
@@ -491,7 +495,9 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                   accent_color: rDeptMap[dm.department_id]?.accent_color || 'gold',
                   icon_name: rDeptMap[dm.department_id]?.icon_name || 'Star',
                   meeting_schedule: rDeptMap[dm.department_id]?.meeting_schedule || null,
-                  role_in_dept: dm.role_in_dept ?? null,
+                  role_in_dept: dm.role_in_dept === 'leader' || rDeptMap[dm.department_id]?.leader_id === userId
+                    ? 'leader'
+                    : (dm.role_in_dept ?? null),
                 }));
                 setDepartments(repairedUserDepts);
               } else {
@@ -501,7 +507,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                 const fbDeptIds = [...new Set(acceptedReqs.map((r: any) => r.department_id))];
                 const { data: fbDepts } = await supabase
                   .from('departments')
-                  .select('id, name, accent_color, icon_name, meeting_schedule')
+                  .select('id, name, accent_color, icon_name, meeting_schedule, leader_id')
                   .in('id', fbDeptIds);
                 if (fbDepts && fbDepts.length > 0) {
                   const fallbackDepts: UserDepartment[] = fbDepts.map((d: any) => ({
@@ -511,7 +517,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                     accent_color: d.accent_color || 'gold',
                     icon_name: d.icon_name || 'Star',
                     meeting_schedule: d.meeting_schedule || null,
-                    role_in_dept: null,
+                    role_in_dept: d.leader_id === userId ? 'leader' : null,
                   }));
                   setDepartments(fallbackDepts);
                 } else {
@@ -966,14 +972,27 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
   const refreshLeaderRequests = useCallback(async () => {
     if (!user) return;
     try {
-      const { data: leads } = await supabase
-        .from('department_members')
-        .select('department_id, departments(name)')
-        .eq('user_id', user.id)
-        .eq('role_in_dept', 'leader');
+      /* Départements dirigés : references par departments.leader_id, ou rôle
+         « leader » dans department_members. */
+      const [{ data: ledDepts }, { data: leads }] = await Promise.all([
+        supabase.from('departments').select('id, name').eq('leader_id', user.id),
+        supabase
+          .from('department_members')
+          .select('department_id, departments(name)')
+          .eq('user_id', user.id)
+          .eq('role_in_dept', 'leader'),
+      ]);
 
-      const leadDepts = (leads || []) as any[];
-      const ids = [...new Set(leadDepts.map((l) => l.department_id))];
+      const nameMap: Record<string, string> = {};
+      for (const d of (ledDepts || []) as { id: string; name: string | null }[]) {
+        nameMap[d.id] = d.name || 'Département';
+      }
+      for (const l of (leads || []) as any[]) {
+        if (l.department_id && !nameMap[l.department_id]) {
+          nameMap[l.department_id] = l.departments?.name || 'Département';
+        }
+      }
+      const ids = Object.keys(nameMap);
       if (ids.length === 0) { setIncomingDeptReqs([]); return; }
 
       const { data: reqs } = await supabase
@@ -993,7 +1012,6 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         .in('id', requesterIds);
 
       const profMap = Object.fromEntries((profs || []).map((p: any) => [p.id, p]));
-      const nameMap = Object.fromEntries(leadDepts.map((l) => [l.department_id, l.departments?.name]));
 
       setIncomingDeptReqs(list.map((r) => ({
         ...r,
@@ -1161,12 +1179,21 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
 
       // Notifier les chefs du département + admins
       try {
-        const { data: leaders } = await supabase
-          .from('department_members')
-          .select('user_id')
-          .eq('department_id', deptId)
-          .eq('role_in_dept', 'leader')
-          .eq('is_active', true);
+        /* Chef du département : departments.leader_id, ou rôle « leader »
+           dans department_members. */
+        const [{ data: leaders }, { data: deptRow }] = await Promise.all([
+          supabase
+            .from('department_members')
+            .select('user_id')
+            .eq('department_id', deptId)
+            .eq('role_in_dept', 'leader')
+            .eq('is_active', true),
+          supabase
+            .from('departments')
+            .select('leader_id')
+            .eq('id', deptId)
+            .maybeSingle(),
+        ]);
 
         const { data: admins } = await supabase
           .from('user_profiles')
@@ -1176,8 +1203,9 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
 
         const notifyIds = [
           ...(leaders || []).map(l => l.user_id),
+          (deptRow as { leader_id: string | null } | null)?.leader_id,
           ...(admins || []).map(a => a.id),
-        ].filter(id => id !== user?.id);
+        ].filter((id): id is string => !!id && id !== user?.id);
 
         if (notifyIds.length > 0) {
           const requesterName = profile?.full_name || user?.email;

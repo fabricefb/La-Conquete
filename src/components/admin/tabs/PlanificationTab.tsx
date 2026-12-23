@@ -314,13 +314,18 @@ export function PlanificationTab() {
       // Chef de département ou membre du département Média & Communication
       if (user && !isFullAdmin) {
         try {
-          const { data: memberships } = await supabase
-            .from('department_members')
-            .select('department_id,role_in_dept,is_active')
-            .eq('user_id', user.id)
-            .eq('is_active', true);
+          const [{ data: memberships }, { data: ledDepts }] = await Promise.all([
+            supabase
+              .from('department_members')
+              .select('department_id,role_in_dept,is_active')
+              .eq('user_id', user.id)
+              .eq('is_active', true),
+            supabase.from('departments').select('id').eq('leader_id', user.id),
+          ]);
           const rows = (memberships ?? []) as { department_id: string; role_in_dept: string | null }[];
-          setIsDeptLeader(rows.some((m) => m.role_in_dept === 'leader'));
+          setIsDeptLeader(
+            rows.some((m) => m.role_in_dept === 'leader') || ((ledDepts ?? []) as { id: string }[]).length > 0,
+          );
           const deptIds = [...new Set(rows.map((m) => m.department_id).filter(Boolean))];
           if (deptIds.length > 0) {
             const { data: depts } = await supabase

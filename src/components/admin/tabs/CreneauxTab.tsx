@@ -77,14 +77,22 @@ export function CreneauxTab() {
     if (!user || !isChief) { setLedDeptIds(null); return; }
     let cancelled = false;
     (async () => {
-      const { data } = await supabase
-        .from('department_members')
-        .select('department_id')
-        .eq('user_id', user.id)
-        .eq('role_in_dept', 'leader')
-        .eq('is_active', true);
+      /* Le chef est référencé par departments.leader_id ; le rôle « leader »
+         dans department_members reste accepté en complément. */
+      const [{ data: ledDepts }, { data: memberships }] = await Promise.all([
+        supabase.from('departments').select('id').eq('leader_id', user.id),
+        supabase
+          .from('department_members')
+          .select('department_id')
+          .eq('user_id', user.id)
+          .eq('role_in_dept', 'leader')
+          .eq('is_active', true),
+      ]);
       if (cancelled) return;
-      setLedDeptIds([...new Set(((data || []) as { department_id: string }[]).map((d) => d.department_id).filter(Boolean))]);
+      const ids = new Set<string>();
+      for (const d of (ledDepts || []) as { id: string }[]) if (d.id) ids.add(d.id);
+      for (const m of (memberships || []) as { department_id: string }[]) if (m.department_id) ids.add(m.department_id);
+      setLedDeptIds([...ids]);
     })();
     return () => { cancelled = true; };
   }, [user, isChief]);

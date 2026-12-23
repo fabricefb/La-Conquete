@@ -75,20 +75,36 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
     (async () => {
       let depts: DepartmentRef[] = [];
       try {
-        const { data: memberships } = await supabase
-          .from('department_members')
-          .select('department_id, role_in_dept')
-          .eq('user_id', user.id)
-          .eq('is_active', true)
-          .eq('role_in_dept', 'leader');
-        const ids = [...new Set(((memberships || []) as { department_id: string }[]).map((m) => m.department_id).filter(Boolean))];
-        if (ids.length > 0) {
+        /* Le chef est référencé par departments.leader_id ; le rôle « leader »
+           dans department_members reste accepté en complément. */
+        const [{ data: ledDepts }, { data: memberships }] = await Promise.all([
+          supabase.from('departments').select('id, name, slug').eq('leader_id', user.id),
+          supabase
+            .from('department_members')
+            .select('department_id')
+            .eq('user_id', user.id)
+            .eq('is_active', true)
+            .eq('role_in_dept', 'leader'),
+        ]);
+        const map = new Map<string, DepartmentRef>();
+        for (const d of (ledDepts || []) as { id: string; name?: string | null; slug?: string | null }[]) {
+          map.set(d.id, { name: d.name, slug: d.slug });
+        }
+        const extraIds = [...new Set(
+          ((memberships || []) as { department_id: string }[])
+            .map((m) => m.department_id)
+            .filter((id) => id && !map.has(id)),
+        )];
+        if (extraIds.length > 0) {
           const { data } = await supabase
             .from('departments')
-            .select('name, slug')
-            .in('id', ids);
-          depts = ((data || []) as { name?: string | null; slug?: string | null }[]);
+            .select('id, name, slug')
+            .in('id', extraIds);
+          for (const d of (data || []) as { id: string; name?: string | null; slug?: string | null }[]) {
+            map.set(d.id, { name: d.name, slug: d.slug });
+          }
         }
+        depts = [...map.values()];
       } catch {
         /* silencieux : on garde le périmètre minimal de son département */
       }
